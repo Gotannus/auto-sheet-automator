@@ -660,11 +660,51 @@ export type Database = {
     Functions: {
       claim_next_approved_job: {
         Args: { _company_id: string }
-        Returns: Database["public"]["Tables"]["product_jobs"]["Row"][]
+        Returns: {
+          briefing: Json
+          celetus_prompt: string | null
+          checkout_url: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          product_id: string | null
+          progress: Json
+          result: Json | null
+          src: string
+          status: string
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "product_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       claim_next_product_job: {
         Args: { _company_id: string }
-        Returns: Database["public"]["Tables"]["product_jobs"]["Row"][]
+        Returns: {
+          briefing: Json
+          celetus_prompt: string | null
+          checkout_url: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          product_id: string | null
+          progress: Json
+          result: Json | null
+          src: string
+          status: string
+          updated_at: string
+          user_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "product_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       has_company_access: {
         Args: { _company_id: string; _user_id: string }
