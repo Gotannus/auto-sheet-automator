@@ -24,7 +24,7 @@ describe("buildIndicationRevenue", () => {
     expect(entry).toEqual({
       date: "2026-11-28",
       line: "Indicações",
-      description: "Indicação Celetus · A Coragem de Não ser Escolhida",
+      description: "Indicação Celetus",
       amount: 0.3,
       notes: indicationRevenueKey("TX1"),
     });

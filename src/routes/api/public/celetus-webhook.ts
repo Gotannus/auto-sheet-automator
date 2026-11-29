@@ -672,10 +672,6 @@ export function buildIndicationRevenue(
     firstNumber(commission?.userCommission, commission?.user_commission) ??
       (affiliatedTotal || candidatesTotal),
   );
-  const productNames = uniqueTexts([
-    ...candidates.map((candidate) => candidate.productName),
-    ...affiliated.map((entry) => entry.productName),
-  ]);
   const saleDate = new Date(String(candidates[0]?.row.sale_date ?? ""));
   const when = isNaN(saleDate.getTime()) ? new Date() : saleDate;
   // Data no fuso de Brasília.
@@ -683,7 +679,7 @@ export function buildIndicationRevenue(
   return {
     date,
     line: "Indicações",
-    description: `Indicação Celetus · ${productNames.join(" + ") || "venda"}`.slice(0, 200),
+    description: "Indicação Celetus",
     amount,
     notes: indicationRevenueKey(transactionCode),
   };
