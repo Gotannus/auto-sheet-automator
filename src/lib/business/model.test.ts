@@ -55,7 +55,7 @@ describe("linhas de receita", () => {
     ["Afilia 360", "Comunidade"],
     ["Clube de negócios", "Comunidade"],
     ["Livro novo", "Infoprodutos"],
-  ]) {
+  ] as const) {
     test(`classifica ${name}`, () => expect(classifyProduct({ name: name ?? "" })).toBe(line));
   }
   test("nome visual tem prioridade e acentos são ignorados", () =>
