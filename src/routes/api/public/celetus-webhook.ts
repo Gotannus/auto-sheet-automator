@@ -184,12 +184,15 @@ export async function processWebhookPayload(
   const incomingStatus = String(candidates[0]?.row?.status ?? "");
   if (transactionCode && NEGATIVE_TERMINAL_STATUSES.has(incomingStatus)) {
     try {
-      const { rowsUpdated } = await applyRefundUpdate(
+      const refunded = await applyRefundUpdate(
         supabaseAdmin,
         userId,
         transactionCode,
         incomingStatus,
       );
+      const rowsUpdated =
+        refunded.rowsUpdated +
+        (await removeIndicationRevenue(supabaseAdmin, userId, transactionCode));
       if (rowsUpdated === 0) {
         return {
           ...base,
@@ -223,6 +226,35 @@ export async function processWebhookPayload(
   );
 
   if (sellableCandidates.length === 0) {
+    // Indicação/afiliado: a comissão entra como receita da linha "Indicações"
+    // em business_manual_revenue, sem misturar com as vendas de produtor.
+    if (incomingStatus === "Pago" && transactionCode) {
+      try {
+        const saved = await persistIndicationRevenue(
+          supabaseAdmin,
+          userId,
+          payload,
+          candidates,
+          transactionCode,
+        );
+        return {
+          status: "ok",
+          transactionCode,
+          errorMessage: "indication sale",
+          rowsReceived: candidates.length,
+          rowsUpserted: saved,
+          rowsIgnored: candidates.length - saved,
+          autoCreatedProducts: 0,
+        };
+      } catch (error) {
+        return {
+          ...base,
+          status: "error",
+          transactionCode,
+          errorMessage: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
     return {
       ...base,
       transactionCode,
@@ -615,12 +647,96 @@ function buildSaleCandidates(payload: AnyRecord): SaleCandidate[] {
   });
 }
 
+export const indicationRevenueKey = (transactionCode: string) => `celetus:${transactionCode}`;
+
+export function buildIndicationRevenue(
+  payload: AnyRecord,
+  candidates: SaleCandidate[],
+  transactionCode: string,
+) {
+  const commission = record(payload.commission);
+  const affiliated = Array.isArray(commission?.affiliated)
+    ? (commission.affiliated as unknown[])
+        .map(record)
+        .filter((entry): entry is AnyRecord => entry !== null)
+    : [];
+  const affiliatedTotal = affiliated.reduce(
+    (sum, entry) => sum + num(entry.commissionValue ?? entry.commission_value, 0),
+    0,
+  );
+  const candidatesTotal = candidates.reduce(
+    (sum, candidate) => sum + num(candidate.row.commission_value, 0),
+    0,
+  );
+  const amount = roundMoney(
+    firstNumber(commission?.userCommission, commission?.user_commission) ??
+      (affiliatedTotal || candidatesTotal),
+  );
+  const productNames = uniqueTexts([
+    ...candidates.map((candidate) => candidate.productName),
+    ...affiliated.map((entry) => entry.productName),
+  ]);
+  const saleDate = new Date(String(candidates[0]?.row.sale_date ?? ""));
+  const when = isNaN(saleDate.getTime()) ? new Date() : saleDate;
+  // Data no fuso de Brasília.
+  const date = new Date(when.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+  return {
+    date,
+    line: "Indicações",
+    description: `Indicação Celetus · ${productNames.join(" + ") || "venda"}`.slice(0, 200),
+    amount,
+    notes: indicationRevenueKey(transactionCode),
+  };
+}
+
+async function persistIndicationRevenue(
+  supabaseAdmin: SupabaseAdminClient,
+  userId: string,
+  payload: AnyRecord,
+  candidates: SaleCandidate[],
+  transactionCode: string,
+): Promise<number> {
+  const entry = buildIndicationRevenue(payload, candidates, transactionCode);
+  if (!(entry.amount > 0)) return 0;
+  const { data: existing, error: findError } = await supabaseAdmin
+    .from("business_manual_revenue")
+    .select("id")
+    .eq("company_id", userId)
+    .eq("notes", entry.notes)
+    .limit(1);
+  if (findError) throw new Error(findError.message);
+  const found = existing?.[0];
+  const { error } = found
+    ? await supabaseAdmin.from("business_manual_revenue").update(entry).eq("id", found.id)
+    : await supabaseAdmin.from("business_manual_revenue").insert({ ...entry, company_id: userId });
+  if (error) throw new Error(error.message);
+  return 1;
+}
+
+async function removeIndicationRevenue(
+  supabaseAdmin: SupabaseAdminClient,
+  userId: string,
+  transactionCode: string,
+): Promise<number> {
+  const { data, error } = await supabaseAdmin
+    .from("business_manual_revenue")
+    .delete()
+    .eq("company_id", userId)
+    .eq("notes", indicationRevenueKey(transactionCode))
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length;
+}
+
 function isIndicationCandidate(payload: AnyRecord, candidate: SaleCandidate) {
   return (
     hasIndicationMarker(payload) ||
     candidate.productCandidates.some(isIndicationText) ||
     isIndicationText(candidate.storedSrc) ||
     [
+      payload.seller_type,
+      payload.sellerType,
+      candidate.row.recipient_type,
       candidate.row.src,
       candidate.row.src_tag,
       candidate.row.utm_source,
