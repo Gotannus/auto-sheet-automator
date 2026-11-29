@@ -48,9 +48,14 @@ function AuthedLayout() {
         {slug ? (
           <nav className="flex-1 p-2 space-y-1 text-sm">
             {slug === "gotannus" && (
-              <NavItem to={companyPath(slug, "visao-geral")} icon={<Eye className="h-4 w-4" />}>
-                Visão Geral
-              </NavItem>
+              <>
+                <NavItem to={companyPath(slug, "visao-geral")} icon={<Eye className="h-4 w-4" />}>
+                  Visão Geral
+                </NavItem>
+                <NavItem to={companyPath(slug, "negocio")} icon={<Wallet className="h-4 w-4" />}>
+                  Lucro do Negócio
+                </NavItem>
+              </>
             )}
             <NavItem
               to={companyPath(slug, "dashboard")}

@@ -14,6 +14,94 @@ export type Database = {
   }
   public: {
     Tables: {
+      business_acquisition: {
+        Row: {
+          amount: number
+          channel: string
+          company_id: string
+          created_at: string
+          date: string
+          id: string
+          new_members: number | null
+          notes: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          channel: string
+          company_id: string
+          created_at?: string
+          date: string
+          id?: string
+          new_members?: number | null
+          notes?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          channel?: string
+          company_id?: string
+          created_at?: string
+          date?: string
+          id?: string
+          new_members?: number | null
+          notes?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_acquisition_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      business_manual_revenue: {
+        Row: {
+          amount: number
+          company_id: string
+          created_at: string
+          date: string
+          description: string
+          id: string
+          line: string
+          notes: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          company_id: string
+          created_at?: string
+          date: string
+          description: string
+          id?: string
+          line: string
+          notes?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          company_id?: string
+          created_at?: string
+          date?: string
+          description?: string
+          id?: string
+          line?: string
+          notes?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "business_manual_revenue_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       celetus_sales: {
         Row: {
           ad_id: string | null
@@ -520,6 +608,7 @@ export type Database = {
       }
       products: {
         Row: {
+          business_line: string | null
           created_at: string
           display_name: string | null
           id: string
@@ -531,6 +620,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          business_line?: string | null
           created_at?: string
           display_name?: string | null
           id?: string
@@ -542,6 +632,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          business_line?: string | null
           created_at?: string
           display_name?: string | null
           id?: string

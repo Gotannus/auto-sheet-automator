@@ -17,6 +17,7 @@ import { Route as AuthenticatedCompanySlugIndexRouteImport } from './routes/_aut
 import { Route as AuthenticatedCompanySlugDashboardRouteImport } from './routes/_authenticated/$companySlug/dashboard'
 import { Route as AuthenticatedCompanySlugExpensesRouteImport } from './routes/_authenticated/$companySlug/expenses'
 import { Route as AuthenticatedCompanySlugImportRouteImport } from './routes/_authenticated/$companySlug/import'
+import { Route as AuthenticatedCompanySlugNegocioRouteImport } from './routes/_authenticated/$companySlug/negocio'
 import { Route as AuthenticatedCompanySlugProductsRouteImport } from './routes/_authenticated/$companySlug/products'
 import { Route as AuthenticatedCompanySlugProjecaoRouteImport } from './routes/_authenticated/$companySlug/projecao'
 import { Route as AuthenticatedCompanySlugSalesRouteImport } from './routes/_authenticated/$companySlug/sales'
@@ -72,6 +73,12 @@ const AuthenticatedCompanySlugImportRoute =
   AuthenticatedCompanySlugImportRouteImport.update({
     id: '/$companySlug/import',
     path: '/$companySlug/import',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugNegocioRoute =
+  AuthenticatedCompanySlugNegocioRouteImport.update({
+    id: '/$companySlug/negocio',
+    path: '/$companySlug/negocio',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedCompanySlugProductsRoute =
@@ -157,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/$companySlug/dashboard': typeof AuthenticatedCompanySlugDashboardRoute
   '/$companySlug/expenses': typeof AuthenticatedCompanySlugExpensesRoute
   '/$companySlug/import': typeof AuthenticatedCompanySlugImportRoute
+  '/$companySlug/negocio': typeof AuthenticatedCompanySlugNegocioRoute
   '/$companySlug/products': typeof AuthenticatedCompanySlugProductsRoute
   '/$companySlug/projecao': typeof AuthenticatedCompanySlugProjecaoRoute
   '/$companySlug/sales': typeof AuthenticatedCompanySlugSalesRoute
@@ -179,6 +187,7 @@ export interface FileRoutesByTo {
   '/$companySlug/dashboard': typeof AuthenticatedCompanySlugDashboardRoute
   '/$companySlug/expenses': typeof AuthenticatedCompanySlugExpensesRoute
   '/$companySlug/import': typeof AuthenticatedCompanySlugImportRoute
+  '/$companySlug/negocio': typeof AuthenticatedCompanySlugNegocioRoute
   '/$companySlug/products': typeof AuthenticatedCompanySlugProductsRoute
   '/$companySlug/projecao': typeof AuthenticatedCompanySlugProjecaoRoute
   '/$companySlug/sales': typeof AuthenticatedCompanySlugSalesRoute
@@ -203,6 +212,7 @@ export interface FileRoutesById {
   '/_authenticated/$companySlug/dashboard': typeof AuthenticatedCompanySlugDashboardRoute
   '/_authenticated/$companySlug/expenses': typeof AuthenticatedCompanySlugExpensesRoute
   '/_authenticated/$companySlug/import': typeof AuthenticatedCompanySlugImportRoute
+  '/_authenticated/$companySlug/negocio': typeof AuthenticatedCompanySlugNegocioRoute
   '/_authenticated/$companySlug/products': typeof AuthenticatedCompanySlugProductsRoute
   '/_authenticated/$companySlug/projecao': typeof AuthenticatedCompanySlugProjecaoRoute
   '/_authenticated/$companySlug/sales': typeof AuthenticatedCompanySlugSalesRoute
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/$companySlug/dashboard'
     | '/$companySlug/expenses'
     | '/$companySlug/import'
+    | '/$companySlug/negocio'
     | '/$companySlug/products'
     | '/$companySlug/projecao'
     | '/$companySlug/sales'
@@ -249,6 +260,7 @@ export interface FileRouteTypes {
     | '/$companySlug/dashboard'
     | '/$companySlug/expenses'
     | '/$companySlug/import'
+    | '/$companySlug/negocio'
     | '/$companySlug/products'
     | '/$companySlug/projecao'
     | '/$companySlug/sales'
@@ -272,6 +284,7 @@ export interface FileRouteTypes {
     | '/_authenticated/$companySlug/dashboard'
     | '/_authenticated/$companySlug/expenses'
     | '/_authenticated/$companySlug/import'
+    | '/_authenticated/$companySlug/negocio'
     | '/_authenticated/$companySlug/products'
     | '/_authenticated/$companySlug/projecao'
     | '/_authenticated/$companySlug/sales'
@@ -354,6 +367,13 @@ declare module '@tanstack/react-router' {
       path: '/$companySlug/import'
       fullPath: '/$companySlug/import'
       preLoaderRoute: typeof AuthenticatedCompanySlugImportRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/negocio': {
+      id: '/_authenticated/$companySlug/negocio'
+      path: '/$companySlug/negocio'
+      fullPath: '/$companySlug/negocio'
+      preLoaderRoute: typeof AuthenticatedCompanySlugNegocioRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/$companySlug/products': {
@@ -454,6 +474,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCompanySlugDashboardRoute: typeof AuthenticatedCompanySlugDashboardRoute
   AuthenticatedCompanySlugExpensesRoute: typeof AuthenticatedCompanySlugExpensesRoute
   AuthenticatedCompanySlugImportRoute: typeof AuthenticatedCompanySlugImportRoute
+  AuthenticatedCompanySlugNegocioRoute: typeof AuthenticatedCompanySlugNegocioRoute
   AuthenticatedCompanySlugProductsRoute: typeof AuthenticatedCompanySlugProductsRoute
   AuthenticatedCompanySlugProjecaoRoute: typeof AuthenticatedCompanySlugProjecaoRoute
   AuthenticatedCompanySlugSalesRoute: typeof AuthenticatedCompanySlugSalesRoute
@@ -472,6 +493,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedCompanySlugDashboardRoute,
   AuthenticatedCompanySlugExpensesRoute: AuthenticatedCompanySlugExpensesRoute,
   AuthenticatedCompanySlugImportRoute: AuthenticatedCompanySlugImportRoute,
+  AuthenticatedCompanySlugNegocioRoute: AuthenticatedCompanySlugNegocioRoute,
   AuthenticatedCompanySlugProductsRoute: AuthenticatedCompanySlugProductsRoute,
   AuthenticatedCompanySlugProjecaoRoute: AuthenticatedCompanySlugProjecaoRoute,
   AuthenticatedCompanySlugSalesRoute: AuthenticatedCompanySlugSalesRoute,
