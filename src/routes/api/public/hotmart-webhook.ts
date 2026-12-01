@@ -85,6 +85,13 @@ export const Route = createFileRoute("/api/public/hotmart-webhook")({
               rows_ignored: rowsUpdated === 0 ? 1 : 0,
               payload: rawBody,
             });
+            // CRM runs after the refund is stored; never fails the webhook.
+            try {
+              const { syncCrmTransaction } = await import("@/lib/crm/sync");
+              await syncCrmTransaction(supabaseAdmin, userId, parsed.transactionCode);
+            } catch (crmError) {
+              console.error("[crm] hotmart hook", crmError);
+            }
             return json({
               ok: true,
               status: parsed.status,
@@ -178,6 +185,13 @@ export const Route = createFileRoute("/api/public/hotmart-webhook")({
           payload: rawBody,
         });
 
+        // CRM runs after the sale is stored; never fails the webhook.
+        try {
+          const { syncCrmTransaction } = await import("@/lib/crm/sync");
+          await syncCrmTransaction(supabaseAdmin, userId, parsed.transactionCode);
+        } catch (crmError) {
+          console.error("[crm] hotmart hook", crmError);
+        }
         return json({
           ok: true,
           rows_received: parsed.candidates.length,

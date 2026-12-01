@@ -13,6 +13,12 @@ import {
   Wallet,
   TrendingUp,
   ShieldCheck,
+  Filter,
+  KanbanSquare,
+  Users,
+  RotateCcw,
+  Megaphone,
+  SlidersHorizontal,
 } from "lucide-react";
 
 import { companyPath, getCompanySlugFromPath } from "@/lib/celetus/workspaces";
@@ -55,6 +61,16 @@ function AuthedLayout() {
                 <NavItem to={companyPath(slug, "negocio")} icon={<Wallet className="h-4 w-4" />}>
                   Lucro do Negócio
                 </NavItem>
+                <div className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  CRM
+                </div>
+                <NavItem to={companyPath(slug, "crm/funil")} icon={<Filter className="h-4 w-4" />}>Funil</NavItem>
+                <NavItem to={companyPath(slug, "crm/pipeline")} icon={<KanbanSquare className="h-4 w-4" />}>Pipeline</NavItem>
+                <NavItem to={companyPath(slug, "crm/contatos")} icon={<Users className="h-4 w-4" />}>Contatos</NavItem>
+                <NavItem to={companyPath(slug, "crm/recuperacao")} icon={<RotateCcw className="h-4 w-4" />}>Recuperação</NavItem>
+                <NavItem to={companyPath(slug, "crm/campanhas")} icon={<Megaphone className="h-4 w-4" />}>Campanhas</NavItem>
+                <NavItem to={companyPath(slug, "crm/configuracoes")} icon={<SlidersHorizontal className="h-4 w-4" />}>Configurações do CRM</NavItem>
+                <div className="my-2 border-t" />
               </>
             )}
             <NavItem

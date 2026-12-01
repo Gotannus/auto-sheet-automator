@@ -15,6 +15,13 @@
       "when": 1795919368618,
       "tag": "0001_business_profit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796158388944,
+      "tag": "0002_crm_funnel",
+      "breakpoints": true
     }
   ]
 }

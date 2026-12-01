@@ -86,6 +86,16 @@ export const Route = createFileRoute("/api/public/celetus-webhook")({
           payload: rawBody,
         });
 
+        // CRM (Gotannus) runs after the sale is stored; it never fails the webhook.
+        if (result.status !== "error") {
+          try {
+            const { syncCrmTransaction } = await import("@/lib/crm/sync");
+            await syncCrmTransaction(supabaseAdmin, userId, result.transactionCode);
+          } catch (crmError) {
+            console.error("[crm] celetus hook", crmError);
+          }
+        }
+
         if (result.status === "error") {
           // Respond 200 so Celetus doesn't keep retrying; the log captures it.
           return json({ ok: false, error: result.errorMessage });

@@ -28,6 +28,12 @@ import { Route as AuthenticatedCompanySlugWebhookRouteImport } from './routes/_a
 import { Route as AuthenticatedCompanySlugWebhookLogsRouteImport } from './routes/_authenticated/$companySlug/webhook-logs'
 import { Route as ApiPublicCeletusWebhookRouteImport } from './routes/api/public/celetus-webhook'
 import { Route as ApiPublicHotmartWebhookRouteImport } from './routes/api/public/hotmart-webhook'
+import { Route as AuthenticatedCompanySlugCrmCampanhasRouteImport } from './routes/_authenticated/$companySlug/crm.campanhas'
+import { Route as AuthenticatedCompanySlugCrmConfiguracoesRouteImport } from './routes/_authenticated/$companySlug/crm.configuracoes'
+import { Route as AuthenticatedCompanySlugCrmContatosRouteImport } from './routes/_authenticated/$companySlug/crm.contatos'
+import { Route as AuthenticatedCompanySlugCrmFunilRouteImport } from './routes/_authenticated/$companySlug/crm.funil'
+import { Route as AuthenticatedCompanySlugCrmPipelineRouteImport } from './routes/_authenticated/$companySlug/crm.pipeline'
+import { Route as AuthenticatedCompanySlugCrmRecuperacaoRouteImport } from './routes/_authenticated/$companySlug/crm.recuperacao'
 import { Route as AuthenticatedCompanySlugPedidoJobIdRouteImport } from './routes/_authenticated/$companySlug/pedido.$jobId'
 import { Route as AuthenticatedCompanySlugProdutoProductIdRouteImport } from './routes/_authenticated/$companySlug/produto.$productId'
 import { Route as ApiPublicHermesSplatRouteImport } from './routes/api/public/hermes/$'
@@ -139,6 +145,42 @@ const ApiPublicHotmartWebhookRoute = ApiPublicHotmartWebhookRouteImport.update({
   path: '/api/public/hotmart-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedCompanySlugCrmCampanhasRoute =
+  AuthenticatedCompanySlugCrmCampanhasRouteImport.update({
+    id: '/$companySlug/crm/campanhas',
+    path: '/$companySlug/crm/campanhas',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmConfiguracoesRoute =
+  AuthenticatedCompanySlugCrmConfiguracoesRouteImport.update({
+    id: '/$companySlug/crm/configuracoes',
+    path: '/$companySlug/crm/configuracoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmContatosRoute =
+  AuthenticatedCompanySlugCrmContatosRouteImport.update({
+    id: '/$companySlug/crm/contatos',
+    path: '/$companySlug/crm/contatos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmFunilRoute =
+  AuthenticatedCompanySlugCrmFunilRouteImport.update({
+    id: '/$companySlug/crm/funil',
+    path: '/$companySlug/crm/funil',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmPipelineRoute =
+  AuthenticatedCompanySlugCrmPipelineRouteImport.update({
+    id: '/$companySlug/crm/pipeline',
+    path: '/$companySlug/crm/pipeline',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmRecuperacaoRoute =
+  AuthenticatedCompanySlugCrmRecuperacaoRouteImport.update({
+    id: '/$companySlug/crm/recuperacao',
+    path: '/$companySlug/crm/recuperacao',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCompanySlugPedidoJobIdRoute =
   AuthenticatedCompanySlugPedidoJobIdRouteImport.update({
     id: '/$companySlug/pedido/$jobId',
@@ -176,6 +218,12 @@ export interface FileRoutesByFullPath {
   '/api/public/celetus-webhook': typeof ApiPublicCeletusWebhookRoute
   '/api/public/hotmart-webhook': typeof ApiPublicHotmartWebhookRoute
   '/$companySlug/': typeof AuthenticatedCompanySlugIndexRoute
+  '/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
+  '/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
+  '/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
+  '/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
+  '/$companySlug/crm/pipeline': typeof AuthenticatedCompanySlugCrmPipelineRoute
+  '/$companySlug/crm/recuperacao': typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   '/$companySlug/pedido/$jobId': typeof AuthenticatedCompanySlugPedidoJobIdRoute
   '/$companySlug/produto/$productId': typeof AuthenticatedCompanySlugProdutoProductIdRoute
   '/api/public/hermes/$': typeof ApiPublicHermesSplatRoute
@@ -199,6 +247,12 @@ export interface FileRoutesByTo {
   '/api/public/celetus-webhook': typeof ApiPublicCeletusWebhookRoute
   '/api/public/hotmart-webhook': typeof ApiPublicHotmartWebhookRoute
   '/$companySlug': typeof AuthenticatedCompanySlugIndexRoute
+  '/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
+  '/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
+  '/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
+  '/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
+  '/$companySlug/crm/pipeline': typeof AuthenticatedCompanySlugCrmPipelineRoute
+  '/$companySlug/crm/recuperacao': typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   '/$companySlug/pedido/$jobId': typeof AuthenticatedCompanySlugPedidoJobIdRoute
   '/$companySlug/produto/$productId': typeof AuthenticatedCompanySlugProdutoProductIdRoute
   '/api/public/hermes/$': typeof ApiPublicHermesSplatRoute
@@ -224,6 +278,12 @@ export interface FileRoutesById {
   '/api/public/celetus-webhook': typeof ApiPublicCeletusWebhookRoute
   '/api/public/hotmart-webhook': typeof ApiPublicHotmartWebhookRoute
   '/_authenticated/$companySlug/': typeof AuthenticatedCompanySlugIndexRoute
+  '/_authenticated/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
+  '/_authenticated/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
+  '/_authenticated/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
+  '/_authenticated/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
+  '/_authenticated/$companySlug/crm/pipeline': typeof AuthenticatedCompanySlugCrmPipelineRoute
+  '/_authenticated/$companySlug/crm/recuperacao': typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   '/_authenticated/$companySlug/pedido/$jobId': typeof AuthenticatedCompanySlugPedidoJobIdRoute
   '/_authenticated/$companySlug/produto/$productId': typeof AuthenticatedCompanySlugProdutoProductIdRoute
   '/api/public/hermes/$': typeof ApiPublicHermesSplatRoute
@@ -249,6 +309,12 @@ export interface FileRouteTypes {
     | '/api/public/celetus-webhook'
     | '/api/public/hotmart-webhook'
     | '/$companySlug/'
+    | '/$companySlug/crm/campanhas'
+    | '/$companySlug/crm/configuracoes'
+    | '/$companySlug/crm/contatos'
+    | '/$companySlug/crm/funil'
+    | '/$companySlug/crm/pipeline'
+    | '/$companySlug/crm/recuperacao'
     | '/$companySlug/pedido/$jobId'
     | '/$companySlug/produto/$productId'
     | '/api/public/hermes/$'
@@ -272,6 +338,12 @@ export interface FileRouteTypes {
     | '/api/public/celetus-webhook'
     | '/api/public/hotmart-webhook'
     | '/$companySlug'
+    | '/$companySlug/crm/campanhas'
+    | '/$companySlug/crm/configuracoes'
+    | '/$companySlug/crm/contatos'
+    | '/$companySlug/crm/funil'
+    | '/$companySlug/crm/pipeline'
+    | '/$companySlug/crm/recuperacao'
     | '/$companySlug/pedido/$jobId'
     | '/$companySlug/produto/$productId'
     | '/api/public/hermes/$'
@@ -296,6 +368,12 @@ export interface FileRouteTypes {
     | '/api/public/celetus-webhook'
     | '/api/public/hotmart-webhook'
     | '/_authenticated/$companySlug/'
+    | '/_authenticated/$companySlug/crm/campanhas'
+    | '/_authenticated/$companySlug/crm/configuracoes'
+    | '/_authenticated/$companySlug/crm/contatos'
+    | '/_authenticated/$companySlug/crm/funil'
+    | '/_authenticated/$companySlug/crm/pipeline'
+    | '/_authenticated/$companySlug/crm/recuperacao'
     | '/_authenticated/$companySlug/pedido/$jobId'
     | '/_authenticated/$companySlug/produto/$productId'
     | '/api/public/hermes/$'
@@ -446,6 +524,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHotmartWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/$companySlug/crm/campanhas': {
+      id: '/_authenticated/$companySlug/crm/campanhas'
+      path: '/$companySlug/crm/campanhas'
+      fullPath: '/$companySlug/crm/campanhas'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmCampanhasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/configuracoes': {
+      id: '/_authenticated/$companySlug/crm/configuracoes'
+      path: '/$companySlug/crm/configuracoes'
+      fullPath: '/$companySlug/crm/configuracoes'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmConfiguracoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/contatos': {
+      id: '/_authenticated/$companySlug/crm/contatos'
+      path: '/$companySlug/crm/contatos'
+      fullPath: '/$companySlug/crm/contatos'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmContatosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/funil': {
+      id: '/_authenticated/$companySlug/crm/funil'
+      path: '/$companySlug/crm/funil'
+      fullPath: '/$companySlug/crm/funil'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmFunilRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/pipeline': {
+      id: '/_authenticated/$companySlug/crm/pipeline'
+      path: '/$companySlug/crm/pipeline'
+      fullPath: '/$companySlug/crm/pipeline'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmPipelineRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/recuperacao': {
+      id: '/_authenticated/$companySlug/crm/recuperacao'
+      path: '/$companySlug/crm/recuperacao'
+      fullPath: '/$companySlug/crm/recuperacao'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmRecuperacaoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/$companySlug/pedido/$jobId': {
       id: '/_authenticated/$companySlug/pedido/$jobId'
       path: '/$companySlug/pedido/$jobId'
@@ -484,6 +604,12 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCompanySlugWebhookRoute: typeof AuthenticatedCompanySlugWebhookRoute
   AuthenticatedCompanySlugWebhookLogsRoute: typeof AuthenticatedCompanySlugWebhookLogsRoute
   AuthenticatedCompanySlugIndexRoute: typeof AuthenticatedCompanySlugIndexRoute
+  AuthenticatedCompanySlugCrmCampanhasRoute: typeof AuthenticatedCompanySlugCrmCampanhasRoute
+  AuthenticatedCompanySlugCrmConfiguracoesRoute: typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
+  AuthenticatedCompanySlugCrmContatosRoute: typeof AuthenticatedCompanySlugCrmContatosRoute
+  AuthenticatedCompanySlugCrmFunilRoute: typeof AuthenticatedCompanySlugCrmFunilRoute
+  AuthenticatedCompanySlugCrmPipelineRoute: typeof AuthenticatedCompanySlugCrmPipelineRoute
+  AuthenticatedCompanySlugCrmRecuperacaoRoute: typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   AuthenticatedCompanySlugPedidoJobIdRoute: typeof AuthenticatedCompanySlugPedidoJobIdRoute
   AuthenticatedCompanySlugProdutoProductIdRoute: typeof AuthenticatedCompanySlugProdutoProductIdRoute
 }
@@ -506,6 +632,17 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCompanySlugWebhookLogsRoute:
     AuthenticatedCompanySlugWebhookLogsRoute,
   AuthenticatedCompanySlugIndexRoute: AuthenticatedCompanySlugIndexRoute,
+  AuthenticatedCompanySlugCrmCampanhasRoute:
+    AuthenticatedCompanySlugCrmCampanhasRoute,
+  AuthenticatedCompanySlugCrmConfiguracoesRoute:
+    AuthenticatedCompanySlugCrmConfiguracoesRoute,
+  AuthenticatedCompanySlugCrmContatosRoute:
+    AuthenticatedCompanySlugCrmContatosRoute,
+  AuthenticatedCompanySlugCrmFunilRoute: AuthenticatedCompanySlugCrmFunilRoute,
+  AuthenticatedCompanySlugCrmPipelineRoute:
+    AuthenticatedCompanySlugCrmPipelineRoute,
+  AuthenticatedCompanySlugCrmRecuperacaoRoute:
+    AuthenticatedCompanySlugCrmRecuperacaoRoute,
   AuthenticatedCompanySlugPedidoJobIdRoute:
     AuthenticatedCompanySlugPedidoJobIdRoute,
   AuthenticatedCompanySlugProdutoProductIdRoute:

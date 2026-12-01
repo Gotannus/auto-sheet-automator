@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   public: {
     Tables: {
       business_acquisition: {
@@ -334,6 +329,238 @@ export type Database = {
             foreignKeyName: "company_partners_company_id_fkey"
             columns: ["company_id"]
             isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_contacts: {
+        Row: {
+          company_id: string
+          contact_key: string
+          created_at: string
+          email: string | null
+          entry_ad: string | null
+          entry_adset: string | null
+          entry_campaign: string | null
+          first_contact_at: string | null
+          id: string
+          last_activity_at: string | null
+          ltv: number
+          name: string | null
+          notes: string | null
+          origin: string | null
+          phone: string | null
+          purchases: number
+          score: number
+          stage: string
+          tags: string[]
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          contact_key: string
+          created_at?: string
+          email?: string | null
+          entry_ad?: string | null
+          entry_adset?: string | null
+          entry_campaign?: string | null
+          first_contact_at?: string | null
+          id?: string
+          last_activity_at?: string | null
+          ltv?: number
+          name?: string | null
+          notes?: string | null
+          origin?: string | null
+          phone?: string | null
+          purchases?: number
+          score?: number
+          stage?: string
+          tags?: string[]
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          contact_key?: string
+          created_at?: string
+          email?: string | null
+          entry_ad?: string | null
+          entry_adset?: string | null
+          entry_campaign?: string | null
+          first_contact_at?: string | null
+          id?: string
+          last_activity_at?: string | null
+          ltv?: number
+          name?: string | null
+          notes?: string | null
+          origin?: string | null
+          phone?: string | null
+          purchases?: number
+          score?: number
+          stage?: string
+          tags?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_contacts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_events: {
+        Row: {
+          amount: number | null
+          business_line: string | null
+          company_id: string
+          contact_id: string
+          created_at: string
+          detail: string | null
+          external_ref: string | null
+          id: string
+          occurred_at: string
+          product_id: string | null
+          source: string
+          title: string
+          transaction_code: string | null
+          type: string
+        }
+        Insert: {
+          amount?: number | null
+          business_line?: string | null
+          company_id: string
+          contact_id: string
+          created_at?: string
+          detail?: string | null
+          external_ref?: string | null
+          id?: string
+          occurred_at?: string
+          product_id?: string | null
+          source: string
+          title: string
+          transaction_code?: string | null
+          type: string
+        }
+        Update: {
+          amount?: number | null
+          business_line?: string | null
+          company_id?: string
+          contact_id?: string
+          created_at?: string
+          detail?: string | null
+          external_ref?: string | null
+          id?: string
+          occurred_at?: string
+          product_id?: string | null
+          source?: string
+          title?: string
+          transaction_code?: string | null
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_events_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_events_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_recovery: {
+        Row: {
+          amount: number
+          company_id: string
+          contact_id: string
+          created_at: string
+          external_ref: string
+          id: string
+          pending_at: string
+          product_id: string | null
+          product_name: string | null
+          recovered_at: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          company_id: string
+          contact_id: string
+          created_at?: string
+          external_ref: string
+          id?: string
+          pending_at: string
+          product_id?: string | null
+          product_name?: string | null
+          recovered_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          company_id?: string
+          contact_id?: string
+          created_at?: string
+          external_ref?: string
+          id?: string
+          pending_at?: string
+          product_id?: string | null
+          product_name?: string | null
+          recovered_at?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_recovery_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_recovery_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_settings: {
+        Row: {
+          company_id: string
+          last_sync_at: string | null
+          recovery_template: string
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          last_sync_at?: string | null
+          recovery_template?: string
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          last_sync_at?: string | null
+          recovery_template?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_settings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: true
             referencedRelation: "companies"
             referencedColumns: ["id"]
           },
@@ -933,3 +1160,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+
