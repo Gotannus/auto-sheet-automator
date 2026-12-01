@@ -334,6 +334,50 @@ export type Database = {
           },
         ]
       }
+      crm_agent_reports: {
+        Row: {
+          agent: string
+          body_markdown: string | null
+          company_id: string
+          created_at: string
+          id: string
+          period_end: string | null
+          period_start: string | null
+          summary: Json
+          title: string
+        }
+        Insert: {
+          agent: string
+          body_markdown?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          period_end?: string | null
+          period_start?: string | null
+          summary?: Json
+          title: string
+        }
+        Update: {
+          agent?: string
+          body_markdown?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          period_end?: string | null
+          period_start?: string | null
+          summary?: Json
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_agent_reports_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_contacts: {
         Row: {
           company_id: string
@@ -477,12 +521,527 @@ export type Database = {
           },
         ]
       }
+      crm_group_members: {
+        Row: {
+          company_id: string
+          contact_id: string | null
+          created_at: string
+          display_name: string | null
+          group_id: string
+          id: string
+          joined_at: string | null
+          last_message_at: string | null
+          left_at: string | null
+          member_key: string
+          messages: number
+          phone: string | null
+        }
+        Insert: {
+          company_id: string
+          contact_id?: string | null
+          created_at?: string
+          display_name?: string | null
+          group_id: string
+          id?: string
+          joined_at?: string | null
+          last_message_at?: string | null
+          left_at?: string | null
+          member_key: string
+          messages?: number
+          phone?: string | null
+        }
+        Update: {
+          company_id?: string
+          contact_id?: string | null
+          created_at?: string
+          display_name?: string | null
+          group_id?: string
+          id?: string
+          joined_at?: string | null
+          last_message_at?: string | null
+          left_at?: string | null
+          member_key?: string
+          messages?: number
+          phone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_group_members_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_group_members_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_group_members_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "crm_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_group_messages: {
+        Row: {
+          company_id: string
+          group_id: string
+          hash: string
+          id: string
+          member_id: string | null
+          sent_at: string
+          text: string
+        }
+        Insert: {
+          company_id: string
+          group_id: string
+          hash: string
+          id?: string
+          member_id?: string | null
+          sent_at: string
+          text: string
+        }
+        Update: {
+          company_id?: string
+          group_id?: string
+          hash?: string
+          id?: string
+          member_id?: string | null
+          sent_at?: string
+          text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_group_messages_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_group_messages_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "crm_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_group_messages_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "crm_group_members"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_groups: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          last_import_at: string | null
+          link: string | null
+          name: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          last_import_at?: string | null
+          link?: string | null
+          name: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          last_import_at?: string | null
+          link?: string | null
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_groups_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_mentoria_applications: {
+        Row: {
+          availability: string | null
+          challenges: string | null
+          company_id: string
+          contact_id: string | null
+          email: string | null
+          external_created_at: string | null
+          external_id: string
+          external_updated_at: string | null
+          goals: string | null
+          id: string
+          investment: string | null
+          name: string | null
+          notes: string | null
+          phone: string | null
+          raw: Json | null
+          received_at: string
+          status: string | null
+        }
+        Insert: {
+          availability?: string | null
+          challenges?: string | null
+          company_id: string
+          contact_id?: string | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id: string
+          external_updated_at?: string | null
+          goals?: string | null
+          id?: string
+          investment?: string | null
+          name?: string | null
+          notes?: string | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          status?: string | null
+        }
+        Update: {
+          availability?: string | null
+          challenges?: string | null
+          company_id?: string
+          contact_id?: string | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id?: string
+          external_updated_at?: string | null
+          goals?: string | null
+          id?: string
+          investment?: string | null
+          name?: string | null
+          notes?: string | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_mentoria_applications_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_mentoria_applications_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_mentoria_bookings: {
+        Row: {
+          company_id: string
+          contact_id: string | null
+          duration_minutes: number | null
+          email: string | null
+          external_created_at: string | null
+          external_id: string
+          external_updated_at: string | null
+          id: string
+          meeting_url: string | null
+          name: string | null
+          notes: string | null
+          raw: Json | null
+          received_at: string
+          scheduled_at: string | null
+          status: string | null
+        }
+        Insert: {
+          company_id: string
+          contact_id?: string | null
+          duration_minutes?: number | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id: string
+          external_updated_at?: string | null
+          id?: string
+          meeting_url?: string | null
+          name?: string | null
+          notes?: string | null
+          raw?: Json | null
+          received_at?: string
+          scheduled_at?: string | null
+          status?: string | null
+        }
+        Update: {
+          company_id?: string
+          contact_id?: string | null
+          duration_minutes?: number | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id?: string
+          external_updated_at?: string | null
+          id?: string
+          meeting_url?: string | null
+          name?: string | null
+          notes?: string | null
+          raw?: Json | null
+          received_at?: string
+          scheduled_at?: string | null
+          status?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_mentoria_bookings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_mentoria_bookings_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_mentoria_mentorships: {
+        Row: {
+          company_id: string
+          contact_id: string | null
+          email: string | null
+          end_date: string | null
+          external_created_at: string | null
+          external_id: string
+          external_updated_at: string | null
+          id: string
+          name: string | null
+          needs_attention: boolean | null
+          phone: string | null
+          raw: Json | null
+          received_at: string
+          sessions_per_week: number | null
+          start_date: string | null
+          status: string | null
+          total_value: number | null
+        }
+        Insert: {
+          company_id: string
+          contact_id?: string | null
+          email?: string | null
+          end_date?: string | null
+          external_created_at?: string | null
+          external_id: string
+          external_updated_at?: string | null
+          id?: string
+          name?: string | null
+          needs_attention?: boolean | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          sessions_per_week?: number | null
+          start_date?: string | null
+          status?: string | null
+          total_value?: number | null
+        }
+        Update: {
+          company_id?: string
+          contact_id?: string | null
+          email?: string | null
+          end_date?: string | null
+          external_created_at?: string | null
+          external_id?: string
+          external_updated_at?: string | null
+          id?: string
+          name?: string | null
+          needs_attention?: boolean | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          sessions_per_week?: number | null
+          start_date?: string | null
+          status?: string | null
+          total_value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_mentoria_mentorships_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_mentoria_mentorships_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_mentoria_payments: {
+        Row: {
+          amount: number | null
+          company_id: string
+          contact_id: string | null
+          email: string | null
+          external_created_at: string | null
+          external_id: string
+          id: string
+          mentorship_external_id: string | null
+          method: string | null
+          name: string | null
+          paid_at: string | null
+          phone: string | null
+          raw: Json | null
+          received_at: string
+          reference_month: string | null
+        }
+        Insert: {
+          amount?: number | null
+          company_id: string
+          contact_id?: string | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id: string
+          id?: string
+          mentorship_external_id?: string | null
+          method?: string | null
+          name?: string | null
+          paid_at?: string | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          reference_month?: string | null
+        }
+        Update: {
+          amount?: number | null
+          company_id?: string
+          contact_id?: string | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id?: string
+          id?: string
+          mentorship_external_id?: string | null
+          method?: string | null
+          name?: string | null
+          paid_at?: string | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          reference_month?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_mentoria_payments_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_mentoria_payments_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      crm_mentoria_sessions: {
+        Row: {
+          company_id: string
+          contact_id: string | null
+          duration_minutes: number | null
+          email: string | null
+          external_created_at: string | null
+          external_id: string
+          external_updated_at: string | null
+          id: string
+          mentorship_external_id: string | null
+          name: string | null
+          phone: string | null
+          raw: Json | null
+          received_at: string
+          scheduled_at: string | null
+          status: string | null
+          title: string | null
+        }
+        Insert: {
+          company_id: string
+          contact_id?: string | null
+          duration_minutes?: number | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id: string
+          external_updated_at?: string | null
+          id?: string
+          mentorship_external_id?: string | null
+          name?: string | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          scheduled_at?: string | null
+          status?: string | null
+          title?: string | null
+        }
+        Update: {
+          company_id?: string
+          contact_id?: string | null
+          duration_minutes?: number | null
+          email?: string | null
+          external_created_at?: string | null
+          external_id?: string
+          external_updated_at?: string | null
+          id?: string
+          mentorship_external_id?: string | null
+          name?: string | null
+          phone?: string | null
+          raw?: Json | null
+          received_at?: string
+          scheduled_at?: string | null
+          status?: string | null
+          title?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_mentoria_sessions_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crm_mentoria_sessions_contact_id_fkey"
+            columns: ["contact_id"]
+            isOneToOne: false
+            referencedRelation: "crm_contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_recovery: {
         Row: {
           amount: number
           company_id: string
           contact_id: string
           created_at: string
+          customer_amount: number | null
           external_ref: string
           id: string
           pending_at: string
@@ -497,6 +1056,7 @@ export type Database = {
           company_id: string
           contact_id: string
           created_at?: string
+          customer_amount?: number | null
           external_ref: string
           id?: string
           pending_at: string
@@ -511,6 +1071,7 @@ export type Database = {
           company_id?: string
           contact_id?: string
           created_at?: string
+          customer_amount?: number | null
           external_ref?: string
           id?: string
           pending_at?: string
@@ -541,18 +1102,27 @@ export type Database = {
         Row: {
           company_id: string
           last_sync_at: string | null
+          mentoria_last_counts: Json | null
+          mentoria_last_received_at: string | null
+          mentoria_token: string | null
           recovery_template: string
           updated_at: string
         }
         Insert: {
           company_id: string
           last_sync_at?: string | null
+          mentoria_last_counts?: Json | null
+          mentoria_last_received_at?: string | null
+          mentoria_token?: string | null
           recovery_template?: string
           updated_at?: string
         }
         Update: {
           company_id?: string
           last_sync_at?: string | null
+          mentoria_last_counts?: Json | null
+          mentoria_last_received_at?: string | null
+          mentoria_token?: string | null
           recovery_template?: string
           updated_at?: string
         }

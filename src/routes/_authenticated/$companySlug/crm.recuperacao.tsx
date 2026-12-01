@@ -46,16 +46,17 @@ function RecoveryPage() {
       {d.open.length === 0 ? <Empty title="Nenhuma recuperação em aberto">Pedidos com status Pendente chegam pelos webhooks da Celetus e da Hotmart e aparecem aqui por 7 dias.</Empty> : (
         <div className="rounded-lg border bg-card">
           <Table>
-            <TableHeader><TableRow><TableHead>Contato</TableHead><TableHead>Telefone</TableHead><TableHead>Produto</TableHead><TableHead className="text-right">Valor</TableHead><TableHead>Pendente desde</TableHead><TableHead /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Contato</TableHead><TableHead>Telefone</TableHead><TableHead>Produto</TableHead><TableHead className="text-right">Valor do pedido</TableHead><TableHead className="text-right">Sua comissão</TableHead><TableHead>Pendente desde</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{d.open.map((r) => {
-              const msg = fillTemplate(d.template, { nome: r.contact?.name?.split(" ")[0] ?? "", produto: r.product_name ?? "seu pedido", valor: brl(Number(r.amount)) });
+              const msg = fillTemplate(d.template, { nome: r.contact?.name?.split(" ")[0] ?? "", produto: r.product_name ?? "seu pedido", valor: brl(Number(r.customer_amount ?? r.amount)) });
               const wa = waLink(r.contact?.phone ?? null, msg);
               return (
                 <TableRow key={r.id}>
                   <TableCell><button className="hover:text-primary" onClick={() => r.contact && setOpen(r.contact.id)}>{r.contact?.name ?? r.contact?.email ?? "—"}</button></TableCell>
                   <TableCell>{fmtPhone(r.contact?.phone ?? null)}</TableCell>
                   <TableCell>{r.product_name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{brl(Number(r.amount))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{r.customer_amount == null ? "—" : brl(Number(r.customer_amount))}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{brl(Number(r.amount))}</TableCell>
                   <TableCell>{ago(r.pending_at)}</TableCell>
                   <TableCell className="text-right">{wa ? <Button size="sm" asChild><a href={wa} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4" />Chamar no WhatsApp</a></Button> : <span className="text-xs text-muted-foreground">sem telefone</span>}</TableCell>
                 </TableRow>);

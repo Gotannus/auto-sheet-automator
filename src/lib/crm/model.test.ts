@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey } from "./model";
+import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey } from "./model";
 
 describe("crm rules", () => {
   it("normalizes BR phones to 55 + digits", () => {
@@ -29,5 +29,30 @@ describe("crm rules", () => {
     expect(saleCategory("Pago", "2026-01-01")).toBe("reembolso");
     expect(revenueOf({ status: "Pago", recipient: "Produtor", kind: "Principal", quantity: 1, commission_value: 47 })).toBe(47);
     expect(revenueOf({ status: "Pago", recipient: "Coprodutor", kind: "Principal", quantity: 1, commission_value: 47 })).toBe(0);
+  });
+  it("lead stage: checkout without payment sits between engajado and low_ticket", () => {
+    expect(STAGES.slice(0, 4)).toEqual(["grupo", "engajado", "lead", "low_ticket"]);
+    expect(autoStage([{ type: "pix_pendente" }])).toBe("lead");
+    expect(autoStage([{ type: "cancelamento" }])).toBe("lead");
+    expect(autoStage([{ type: "pix_pendente" }, { type: "compra", business_line: "Infoprodutos" }])).toBe("low_ticket");
+  });
+  it("automatic stage events are not activity and use the causing event time", () => {
+    expect(countsAsActivity("etapa_alterada")).toBe(false);
+    expect(countsAsActivity("compra")).toBe(true);
+    const ev = [
+      { type: "compra", business_line: "Infoprodutos", occurred_at: "2026-01-01T10:00:00Z" },
+      { type: "compra", business_line: "Raio X", occurred_at: "2026-02-01T10:00:00Z" },
+      { type: "compra", business_line: "Infoprodutos", occurred_at: "2026-03-01T10:00:00Z" },
+    ];
+    expect(stageReachedAt(ev, "raio_x")).toBe("2026-02-01T10:00:00Z");
+  });
+  it("mentoria applications: budget and open status", () => {
+    expect(budgetPoints("R$ 3.000–5.000")).toBe(30);
+    expect(budgetPoints("R$ 1.000–3.000")).toBe(22);
+    expect(budgetPoints("Até R$ 1.000")).toBe(12);
+    expect(isOpenApplication("em análise")).toBe(true);
+    expect(isOpenApplication("aprovado")).toBe(false);
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    expect(applicationChance({ score: 60, investment: "R$ 3.000–5.000", purchases: 2, createdAt: "2026-12-01T00:00:00Z" }, now)).toBe(80);
   });
 });

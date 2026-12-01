@@ -48,8 +48,11 @@ function FunnelPage() {
       <Card className="border-dashed">
         <CardContent className="flex items-start gap-3 p-4">
           <Sparkles className="mt-0.5 h-5 w-5 text-primary" />
-          <div><div className="font-medium">Resumo do dia · Agente Gestor</div>
-            <p className="text-sm text-muted-foreground">Os agentes de IA chegam na etapa 3. Aqui vai aparecer o resumo diário com alertas e próximas ações.</p></div>
+          <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2 font-medium">Resumo do dia · Agente Gestor
+              {d.gestor && <Badge variant="outline">{new Date(d.gestor.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Badge>}
+              <Link to="/$companySlug/crm/agentes" params={{ companySlug: "gotannus" }} className="ml-auto text-xs text-primary hover:underline">Ver relatório completo</Link></div>
+            {d.gestor ? (<><div className="text-sm">{d.gestor.title}</div><ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">{d.gestor.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></>)
+              : <p className="text-sm text-muted-foreground">Os agentes passam a rodar na etapa 3. Aqui vai aparecer o resumo diário com alertas e próximas ações.</p>}</div>
         </CardContent>
       </Card>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -60,7 +63,7 @@ function FunnelPage() {
         <Kpi label="Lucro após anúncios" value={brl(profit)} tone={profit < 0 ? "bad" : "good"} hint={`ROAS ${roas == null ? "—" : roas.toFixed(2).replace(".", ",")}`} />
         <Kpi label="Pedidos pagos" value={d.orders.toLocaleString("pt-BR")} hint={`Ticket médio ${d.orders ? brl(d.revenue / d.orders) : "—"}`} />
         <Kpi label="Pix/boleto pendentes" value={brl(d.pendingValue)} hint={`${d.pendingCount} pedidos não pagos no período`} />
-        <Kpi label="Aplicações de mentoria em aberto" value="—" hint={<Badge variant="outline">conectar Mentoria Tannus (etapa 2)</Badge>} />
+        <Kpi label="Aplicações de mentoria em aberto" value={d.hasMentoria ? d.openApps : "—"} hint={d.hasMentoria ? <Link to="/$companySlug/crm/mentoria" params={{ companySlug: "gotannus" }} className="text-primary hover:underline">Abrir fila</Link> : <Badge variant="outline">conecte o Mentoria Tannus em Configurações do CRM</Badge>} />
       </div>
       <Card>
         <CardHeader><CardTitle className="text-base">Receita × investimento por dia</CardTitle></CardHeader>

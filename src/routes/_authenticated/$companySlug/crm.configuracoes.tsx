@@ -2,7 +2,9 @@ import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, Copy, KeyRound } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { regenerateMentoriaToken } from "@/lib/crm/crm2.functions";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,14 +35,19 @@ function SettingsPage() {
   const qc = useQueryClient();
   const sync = useServerFn(runCrmSyncPage), saveTpl = useServerFn(saveCrmTemplate), setLine = useServerFn(setProductLine);
   const [tpl, setTpl] = useState(data.template);
-  const [progress, setProgress] = useState<{ read: number; created: number; updated: number; running: boolean } | null>(null);
+  const [progress, setProgress] = useState<{ read: number; total: number; created: number; updated: number; running: boolean } | null>(null);
+  const regen = useServerFn(regenerateMentoriaToken);
+  const tokenM = useMutation({ mutationFn: () => regen(), onSuccess: () => { toast.success("Novo token gerado. Atualize-o no Mentoria Tannus."); qc.invalidateQueries({ queryKey: ["crm"] }); }, onError: (e) => toast.error(e instanceof Error ? e.message : "Erro") });
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const endpoint = `${/id-preview|lovableproject/.test(origin) ? "https://auto-sheet-automator.lovable.app" : origin}/api/public/mentoria-sync`;
+  const copy = (v: string) => navigator.clipboard.writeText(v).then(() => toast.success("Copiado"));
   const runSync = async () => {
-    const t = { read: 0, created: 0, updated: 0, running: true };
+    const t = { read: 0, total: 0, created: 0, updated: 0, running: true };
     setProgress({ ...t });
     try {
       for (let offset = 0; ; ) {
         const r = await sync({ data: { offset } });
-        t.read += r.read; t.created += r.created; t.updated += r.updated; setProgress({ ...t });
+        t.read += r.read; t.total = r.total; t.created += r.created; t.updated += r.updated; setProgress({ ...t });
         if (r.done) break;
         offset = r.next;
       }
@@ -59,7 +66,21 @@ function SettingsPage() {
           <CardDescription>Lê todas as vendas da Celetus e da Hotmart desta empresa e cria contatos, eventos e recuperações. Pode rodar quantas vezes quiser: nada é duplicado. Novas vendas entram sozinhas pelo webhook. Última sincronização: {data.lastSync ? fmtDate(data.lastSync) : "nunca"}.</CardDescription></CardHeader>
         <CardContent className="flex flex-wrap items-center gap-4">
           <Button onClick={runSync} disabled={progress?.running}><RefreshCw className={`h-4 w-4 ${progress?.running ? "animate-spin" : ""}`} />{progress?.running ? "Sincronizando…" : "Sincronizar agora"}</Button>
-          {progress && <div className="text-sm tabular-nums">Lidos {progress.read.toLocaleString("pt-BR")} · Criados {progress.created.toLocaleString("pt-BR")} · Atualizados {progress.updated.toLocaleString("pt-BR")}</div>}
+          {progress && <div className="text-sm tabular-nums">Lidas {progress.read.toLocaleString("pt-BR")} de {progress.total ? progress.total.toLocaleString("pt-BR") : "…"} vendas · Criados {progress.created.toLocaleString("pt-BR")} · Atualizados {progress.updated.toLocaleString("pt-BR")}</div>}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle className="text-base">Conexão com o Mentoria Tannus</CardTitle>
+          <CardDescription>O Mentoria Tannus envia aplicações, calls, mentorias, sessões e pagamentos a cada 10 minutos para este endereço, usando o token abaixo.</CardDescription></CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div className="space-y-1"><div className="text-xs text-muted-foreground">Endereço (POST)</div>
+            <div className="flex gap-2"><Input readOnly value={endpoint} className="font-mono text-xs" /><Button variant="outline" size="icon" aria-label="Copiar endereço" onClick={() => copy(endpoint)}><Copy className="h-4 w-4" /></Button></div></div>
+          <div className="space-y-1"><div className="text-xs text-muted-foreground">Token (Authorization: Bearer …)</div>
+            {data.mentoriaToken ? <div className="flex gap-2"><Input readOnly value={data.mentoriaToken} className="font-mono text-xs" /><Button variant="outline" size="icon" aria-label="Copiar token" onClick={() => copy(data.mentoriaToken!)}><Copy className="h-4 w-4" /></Button></div>
+              : <p className="text-muted-foreground">Nenhum token ainda.</p>}
+            <Button size="sm" variant={data.mentoriaToken ? "outline" : "default"} disabled={tokenM.isPending} onClick={() => { if (!data.mentoriaToken || confirm("Gerar um novo token? O token atual para de funcionar.")) tokenM.mutate(); }}><KeyRound className="h-4 w-4" />{data.mentoriaToken ? "Gerar novo token" : "Gerar token"}</Button></div>
+          <div className="text-muted-foreground">Último recebimento: {data.mentoriaLastAt ? new Date(data.mentoriaLastAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "nunca"}
+            {data.mentoriaLastCounts && <> · {data.mentoriaLastCounts["applications"] ?? 0} aplicações, {data.mentoriaLastCounts["bookings"] ?? 0} calls, {data.mentoriaLastCounts["mentorships"] ?? 0} mentorias, {data.mentoriaLastCounts["sessions"] ?? 0} sessões, {data.mentoriaLastCounts["payments"] ?? 0} pagamentos</>}</div>
         </CardContent>
       </Card>
       <Card>

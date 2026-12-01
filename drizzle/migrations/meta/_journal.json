@@ -22,6 +22,13 @@
       "when": 1796158388944,
       "tag": "0002_crm_funnel",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796159685746,
+      "tag": "0003_crm_stage2",
+      "breakpoints": true
     }
   ]
 }

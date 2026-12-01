@@ -28,10 +28,14 @@ import { Route as AuthenticatedCompanySlugWebhookRouteImport } from './routes/_a
 import { Route as AuthenticatedCompanySlugWebhookLogsRouteImport } from './routes/_authenticated/$companySlug/webhook-logs'
 import { Route as ApiPublicCeletusWebhookRouteImport } from './routes/api/public/celetus-webhook'
 import { Route as ApiPublicHotmartWebhookRouteImport } from './routes/api/public/hotmart-webhook'
+import { Route as ApiPublicMentoriaSyncRouteImport } from './routes/api/public/mentoria-sync'
+import { Route as AuthenticatedCompanySlugCrmAgentesRouteImport } from './routes/_authenticated/$companySlug/crm.agentes'
 import { Route as AuthenticatedCompanySlugCrmCampanhasRouteImport } from './routes/_authenticated/$companySlug/crm.campanhas'
 import { Route as AuthenticatedCompanySlugCrmConfiguracoesRouteImport } from './routes/_authenticated/$companySlug/crm.configuracoes'
 import { Route as AuthenticatedCompanySlugCrmContatosRouteImport } from './routes/_authenticated/$companySlug/crm.contatos'
 import { Route as AuthenticatedCompanySlugCrmFunilRouteImport } from './routes/_authenticated/$companySlug/crm.funil'
+import { Route as AuthenticatedCompanySlugCrmGruposRouteImport } from './routes/_authenticated/$companySlug/crm.grupos'
+import { Route as AuthenticatedCompanySlugCrmMentoriaRouteImport } from './routes/_authenticated/$companySlug/crm.mentoria'
 import { Route as AuthenticatedCompanySlugCrmPipelineRouteImport } from './routes/_authenticated/$companySlug/crm.pipeline'
 import { Route as AuthenticatedCompanySlugCrmRecuperacaoRouteImport } from './routes/_authenticated/$companySlug/crm.recuperacao'
 import { Route as AuthenticatedCompanySlugPedidoJobIdRouteImport } from './routes/_authenticated/$companySlug/pedido.$jobId'
@@ -145,6 +149,17 @@ const ApiPublicHotmartWebhookRoute = ApiPublicHotmartWebhookRouteImport.update({
   path: '/api/public/hotmart-webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicMentoriaSyncRoute = ApiPublicMentoriaSyncRouteImport.update({
+  id: '/api/public/mentoria-sync',
+  path: '/api/public/mentoria-sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedCompanySlugCrmAgentesRoute =
+  AuthenticatedCompanySlugCrmAgentesRouteImport.update({
+    id: '/$companySlug/crm/agentes',
+    path: '/$companySlug/crm/agentes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCompanySlugCrmCampanhasRoute =
   AuthenticatedCompanySlugCrmCampanhasRouteImport.update({
     id: '/$companySlug/crm/campanhas',
@@ -167,6 +182,18 @@ const AuthenticatedCompanySlugCrmFunilRoute =
   AuthenticatedCompanySlugCrmFunilRouteImport.update({
     id: '/$companySlug/crm/funil',
     path: '/$companySlug/crm/funil',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmGruposRoute =
+  AuthenticatedCompanySlugCrmGruposRouteImport.update({
+    id: '/$companySlug/crm/grupos',
+    path: '/$companySlug/crm/grupos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCompanySlugCrmMentoriaRoute =
+  AuthenticatedCompanySlugCrmMentoriaRouteImport.update({
+    id: '/$companySlug/crm/mentoria',
+    path: '/$companySlug/crm/mentoria',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedCompanySlugCrmPipelineRoute =
@@ -217,11 +244,15 @@ export interface FileRoutesByFullPath {
   '/$companySlug/webhook-logs': typeof AuthenticatedCompanySlugWebhookLogsRoute
   '/api/public/celetus-webhook': typeof ApiPublicCeletusWebhookRoute
   '/api/public/hotmart-webhook': typeof ApiPublicHotmartWebhookRoute
+  '/api/public/mentoria-sync': typeof ApiPublicMentoriaSyncRoute
   '/$companySlug/': typeof AuthenticatedCompanySlugIndexRoute
+  '/$companySlug/crm/agentes': typeof AuthenticatedCompanySlugCrmAgentesRoute
   '/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
   '/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   '/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
   '/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
+  '/$companySlug/crm/grupos': typeof AuthenticatedCompanySlugCrmGruposRoute
+  '/$companySlug/crm/mentoria': typeof AuthenticatedCompanySlugCrmMentoriaRoute
   '/$companySlug/crm/pipeline': typeof AuthenticatedCompanySlugCrmPipelineRoute
   '/$companySlug/crm/recuperacao': typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   '/$companySlug/pedido/$jobId': typeof AuthenticatedCompanySlugPedidoJobIdRoute
@@ -246,11 +277,15 @@ export interface FileRoutesByTo {
   '/$companySlug/webhook-logs': typeof AuthenticatedCompanySlugWebhookLogsRoute
   '/api/public/celetus-webhook': typeof ApiPublicCeletusWebhookRoute
   '/api/public/hotmart-webhook': typeof ApiPublicHotmartWebhookRoute
+  '/api/public/mentoria-sync': typeof ApiPublicMentoriaSyncRoute
   '/$companySlug': typeof AuthenticatedCompanySlugIndexRoute
+  '/$companySlug/crm/agentes': typeof AuthenticatedCompanySlugCrmAgentesRoute
   '/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
   '/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   '/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
   '/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
+  '/$companySlug/crm/grupos': typeof AuthenticatedCompanySlugCrmGruposRoute
+  '/$companySlug/crm/mentoria': typeof AuthenticatedCompanySlugCrmMentoriaRoute
   '/$companySlug/crm/pipeline': typeof AuthenticatedCompanySlugCrmPipelineRoute
   '/$companySlug/crm/recuperacao': typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   '/$companySlug/pedido/$jobId': typeof AuthenticatedCompanySlugPedidoJobIdRoute
@@ -277,11 +312,15 @@ export interface FileRoutesById {
   '/_authenticated/$companySlug/webhook-logs': typeof AuthenticatedCompanySlugWebhookLogsRoute
   '/api/public/celetus-webhook': typeof ApiPublicCeletusWebhookRoute
   '/api/public/hotmart-webhook': typeof ApiPublicHotmartWebhookRoute
+  '/api/public/mentoria-sync': typeof ApiPublicMentoriaSyncRoute
   '/_authenticated/$companySlug/': typeof AuthenticatedCompanySlugIndexRoute
+  '/_authenticated/$companySlug/crm/agentes': typeof AuthenticatedCompanySlugCrmAgentesRoute
   '/_authenticated/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
   '/_authenticated/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   '/_authenticated/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
   '/_authenticated/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
+  '/_authenticated/$companySlug/crm/grupos': typeof AuthenticatedCompanySlugCrmGruposRoute
+  '/_authenticated/$companySlug/crm/mentoria': typeof AuthenticatedCompanySlugCrmMentoriaRoute
   '/_authenticated/$companySlug/crm/pipeline': typeof AuthenticatedCompanySlugCrmPipelineRoute
   '/_authenticated/$companySlug/crm/recuperacao': typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   '/_authenticated/$companySlug/pedido/$jobId': typeof AuthenticatedCompanySlugPedidoJobIdRoute
@@ -308,11 +347,15 @@ export interface FileRouteTypes {
     | '/$companySlug/webhook-logs'
     | '/api/public/celetus-webhook'
     | '/api/public/hotmart-webhook'
+    | '/api/public/mentoria-sync'
     | '/$companySlug/'
+    | '/$companySlug/crm/agentes'
     | '/$companySlug/crm/campanhas'
     | '/$companySlug/crm/configuracoes'
     | '/$companySlug/crm/contatos'
     | '/$companySlug/crm/funil'
+    | '/$companySlug/crm/grupos'
+    | '/$companySlug/crm/mentoria'
     | '/$companySlug/crm/pipeline'
     | '/$companySlug/crm/recuperacao'
     | '/$companySlug/pedido/$jobId'
@@ -337,11 +380,15 @@ export interface FileRouteTypes {
     | '/$companySlug/webhook-logs'
     | '/api/public/celetus-webhook'
     | '/api/public/hotmart-webhook'
+    | '/api/public/mentoria-sync'
     | '/$companySlug'
+    | '/$companySlug/crm/agentes'
     | '/$companySlug/crm/campanhas'
     | '/$companySlug/crm/configuracoes'
     | '/$companySlug/crm/contatos'
     | '/$companySlug/crm/funil'
+    | '/$companySlug/crm/grupos'
+    | '/$companySlug/crm/mentoria'
     | '/$companySlug/crm/pipeline'
     | '/$companySlug/crm/recuperacao'
     | '/$companySlug/pedido/$jobId'
@@ -367,11 +414,15 @@ export interface FileRouteTypes {
     | '/_authenticated/$companySlug/webhook-logs'
     | '/api/public/celetus-webhook'
     | '/api/public/hotmart-webhook'
+    | '/api/public/mentoria-sync'
     | '/_authenticated/$companySlug/'
+    | '/_authenticated/$companySlug/crm/agentes'
     | '/_authenticated/$companySlug/crm/campanhas'
     | '/_authenticated/$companySlug/crm/configuracoes'
     | '/_authenticated/$companySlug/crm/contatos'
     | '/_authenticated/$companySlug/crm/funil'
+    | '/_authenticated/$companySlug/crm/grupos'
+    | '/_authenticated/$companySlug/crm/mentoria'
     | '/_authenticated/$companySlug/crm/pipeline'
     | '/_authenticated/$companySlug/crm/recuperacao'
     | '/_authenticated/$companySlug/pedido/$jobId'
@@ -386,6 +437,7 @@ export interface RootRouteChildren {
   TannusRoute: typeof TannusRoute
   ApiPublicCeletusWebhookRoute: typeof ApiPublicCeletusWebhookRoute
   ApiPublicHotmartWebhookRoute: typeof ApiPublicHotmartWebhookRoute
+  ApiPublicMentoriaSyncRoute: typeof ApiPublicMentoriaSyncRoute
   ApiPublicHermesSplatRoute: typeof ApiPublicHermesSplatRoute
 }
 
@@ -524,6 +576,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHotmartWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/mentoria-sync': {
+      id: '/api/public/mentoria-sync'
+      path: '/api/public/mentoria-sync'
+      fullPath: '/api/public/mentoria-sync'
+      preLoaderRoute: typeof ApiPublicMentoriaSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/$companySlug/crm/agentes': {
+      id: '/_authenticated/$companySlug/crm/agentes'
+      path: '/$companySlug/crm/agentes'
+      fullPath: '/$companySlug/crm/agentes'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmAgentesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/$companySlug/crm/campanhas': {
       id: '/_authenticated/$companySlug/crm/campanhas'
       path: '/$companySlug/crm/campanhas'
@@ -550,6 +616,20 @@ declare module '@tanstack/react-router' {
       path: '/$companySlug/crm/funil'
       fullPath: '/$companySlug/crm/funil'
       preLoaderRoute: typeof AuthenticatedCompanySlugCrmFunilRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/grupos': {
+      id: '/_authenticated/$companySlug/crm/grupos'
+      path: '/$companySlug/crm/grupos'
+      fullPath: '/$companySlug/crm/grupos'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmGruposRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/$companySlug/crm/mentoria': {
+      id: '/_authenticated/$companySlug/crm/mentoria'
+      path: '/$companySlug/crm/mentoria'
+      fullPath: '/$companySlug/crm/mentoria'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmMentoriaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/$companySlug/crm/pipeline': {
@@ -604,10 +684,13 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCompanySlugWebhookRoute: typeof AuthenticatedCompanySlugWebhookRoute
   AuthenticatedCompanySlugWebhookLogsRoute: typeof AuthenticatedCompanySlugWebhookLogsRoute
   AuthenticatedCompanySlugIndexRoute: typeof AuthenticatedCompanySlugIndexRoute
+  AuthenticatedCompanySlugCrmAgentesRoute: typeof AuthenticatedCompanySlugCrmAgentesRoute
   AuthenticatedCompanySlugCrmCampanhasRoute: typeof AuthenticatedCompanySlugCrmCampanhasRoute
   AuthenticatedCompanySlugCrmConfiguracoesRoute: typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   AuthenticatedCompanySlugCrmContatosRoute: typeof AuthenticatedCompanySlugCrmContatosRoute
   AuthenticatedCompanySlugCrmFunilRoute: typeof AuthenticatedCompanySlugCrmFunilRoute
+  AuthenticatedCompanySlugCrmGruposRoute: typeof AuthenticatedCompanySlugCrmGruposRoute
+  AuthenticatedCompanySlugCrmMentoriaRoute: typeof AuthenticatedCompanySlugCrmMentoriaRoute
   AuthenticatedCompanySlugCrmPipelineRoute: typeof AuthenticatedCompanySlugCrmPipelineRoute
   AuthenticatedCompanySlugCrmRecuperacaoRoute: typeof AuthenticatedCompanySlugCrmRecuperacaoRoute
   AuthenticatedCompanySlugPedidoJobIdRoute: typeof AuthenticatedCompanySlugPedidoJobIdRoute
@@ -632,6 +715,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCompanySlugWebhookLogsRoute:
     AuthenticatedCompanySlugWebhookLogsRoute,
   AuthenticatedCompanySlugIndexRoute: AuthenticatedCompanySlugIndexRoute,
+  AuthenticatedCompanySlugCrmAgentesRoute:
+    AuthenticatedCompanySlugCrmAgentesRoute,
   AuthenticatedCompanySlugCrmCampanhasRoute:
     AuthenticatedCompanySlugCrmCampanhasRoute,
   AuthenticatedCompanySlugCrmConfiguracoesRoute:
@@ -639,6 +724,10 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCompanySlugCrmContatosRoute:
     AuthenticatedCompanySlugCrmContatosRoute,
   AuthenticatedCompanySlugCrmFunilRoute: AuthenticatedCompanySlugCrmFunilRoute,
+  AuthenticatedCompanySlugCrmGruposRoute:
+    AuthenticatedCompanySlugCrmGruposRoute,
+  AuthenticatedCompanySlugCrmMentoriaRoute:
+    AuthenticatedCompanySlugCrmMentoriaRoute,
   AuthenticatedCompanySlugCrmPipelineRoute:
     AuthenticatedCompanySlugCrmPipelineRoute,
   AuthenticatedCompanySlugCrmRecuperacaoRoute:
@@ -659,6 +748,7 @@ const rootRouteChildren: RootRouteChildren = {
   TannusRoute: TannusRoute,
   ApiPublicCeletusWebhookRoute: ApiPublicCeletusWebhookRoute,
   ApiPublicHotmartWebhookRoute: ApiPublicHotmartWebhookRoute,
+  ApiPublicMentoriaSyncRoute: ApiPublicMentoriaSyncRoute,
   ApiPublicHermesSplatRoute: ApiPublicHermesSplatRoute,
 }
 export const routeTree = rootRouteImport

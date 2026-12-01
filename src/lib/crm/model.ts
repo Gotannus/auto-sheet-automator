@@ -4,6 +4,7 @@ import { isOrderbump, isPaid, isPrincipal, isProducer, norm } from "@/lib/celetu
 export const STAGES = [
   "grupo",
   "engajado",
+  "lead",
   "low_ticket",
   "raio_x",
   "aplicou",
@@ -16,6 +17,7 @@ export const ALL_STAGES: Stage[] = [...STAGES, "perdido"];
 export const STAGE_LABEL: Record<Stage, string> = {
   grupo: "Grupo",
   engajado: "Engajado",
+  lead: "Checkout sem pagamento",
   low_ticket: "Low ticket",
   raio_x: "Raio X",
   aplicou: "Aplicou",
@@ -70,6 +72,7 @@ export function autoStage(events: { type: string; business_line?: string | null 
   let r = 0;
   for (const e of events) {
     if (e.type === "mensagem_grupo") r = Math.max(r, stageRank("engajado"));
+    if (e.type === "pix_pendente" || e.type === "cancelamento") r = Math.max(r, stageRank("lead"));
     if (e.type === "compra" || e.type === "pagamento_mentoria") {
       r = Math.max(r, stageRank("low_ticket"));
       if (e.business_line === "Raio X") r = Math.max(r, stageRank("raio_x"));
@@ -138,3 +141,46 @@ export function nextAction(c: { stage: string; purchases: number; score: number;
 export function fillTemplate(tpl: string, v: { nome: string; produto: string; valor: string }) {
   return tpl.replaceAll("{nome}", v.nome).replaceAll("{produto}", v.produto).replaceAll("{valor}", v.valor);
 }
+
+/** Automatic stage changes are bookkeeping, never "activity". */
+export const countsAsActivity = (type: string) => type !== "etapa_alterada";
+
+/**
+ * Timestamp of the event that made the contact reach `target`: the first
+ * event (chronological) after which autoStage reaches that rank.
+ */
+export function stageReachedAt(events: { type: string; business_line?: string | null; occurred_at: string }[], target: string) {
+  const want = stageRank(target);
+  const acc: typeof events = [];
+  for (const e of events) {
+    acc.push(e);
+    if (stageRank(autoStage(acc)) >= want) return e.occurred_at;
+  }
+  return events.at(-1)?.occurred_at ?? null;
+}
+
+/** Points (0–30) from the declared budget text, e.g. "R$ 3.000–5.000". */
+export function budgetPoints(text: string | null | undefined) {
+  const t = norm(String(text ?? ""));
+  if (!t) return 0;
+  const nums = [...t.matchAll(/(\d+(?:[.,]\d{3})*(?:,\d+)?)\s*(mil|k)?/g)].map((m) => {
+    const n = Number(m[1]!.replace(/\./g, "").replace(",", "."));
+    return m[2] ? n * 1000 : n;
+  }).filter((n) => n >= 100);
+  const top = nums.length ? Math.max(...nums) : 0;
+  if (/acima|mais de/.test(t) && top >= 5000) return 30;
+  return top >= 5000 ? 30 : top >= 3000 ? 22 : top >= 1000 ? 12 : top > 0 ? 4 : 0;
+}
+
+/** Chance (0–100) for the application queue. */
+export function applicationChance(a: { score: number; investment: string | null; purchases: number; createdAt: string | null }, now = Date.now()) {
+  let s = a.score * 0.5 + budgetPoints(a.investment) + Math.min(10, a.purchases * 5);
+  if (a.createdAt) {
+    const d = (now - Date.parse(a.createdAt)) / 86400000;
+    s += d <= 2 ? 10 : d <= 7 ? 5 : 0;
+  }
+  return Math.max(0, Math.min(100, Math.round(s)));
+}
+
+export const isOpenApplication = (status: string | null) => ["novo", "em_analise", "new", "pending"].includes(norm(String(status ?? "")).replace(/\s+/g, "_"));
+export const isActiveMentorship = (status: string | null) => /^(ativ|active|em_andamento|andamento)/.test(norm(String(status ?? "")));

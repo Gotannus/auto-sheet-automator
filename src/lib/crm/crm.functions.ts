@@ -6,7 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyId } from "@/lib/celetus/companies-resolve";
 import { hasIndicationMarker, isIndicationText, isPrincipal, isPaid } from "@/lib/celetus/normalize";
 import { BUSINESS_LINES, classifyProduct, dateShift, saoPauloDate } from "@/lib/business/model";
-import { ALL_STAGES, STAGES, contactKey, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
+import { ALL_STAGES, STAGES, isOpenApplication, contactKey, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
 import { expireRecoveries, syncPage } from "./sync";
 
 type Client = SupabaseClient<Database>;
@@ -16,11 +16,11 @@ async function gotannus(client: Client, userId: string) {
   if (error || !data) throw new Error("Sem acesso à Gotannus.");
   return id;
 }
-const ctx = async (context: { supabase: unknown; userId: string }) => {
+export const ctx = async (context: { supabase: unknown; userId: string }) => {
   const client = context.supabase as Client;
   return { client, company: await gotannus(client, context.userId) };
 };
-async function pages<T>(f: (o: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>) {
+export async function pages<T>(f: (o: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>) {
   const out: T[] = [];
   for (let o = 0; ; o += 1000) {
     const { data, error } = await f(o);
@@ -45,25 +45,25 @@ export function crmRange(p: CrmPeriod, today = saoPauloDate()) {
   const len = Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1;
   return { start, end, prevStart: dateShift(start, -len), prevEnd: dateShift(start, -1) };
 }
-const iso = (d: string, endOfDay = false) => `${d}T${endOfDay ? "23:59:59" : "00:00:00"}-03:00`;
+export const iso = (d: string, endOfDay = false) => `${d}T${endOfDay ? "23:59:59" : "00:00:00"}-03:00`;
 const spDay = (ts: string) => saoPauloDate(new Date(ts));
 
 type Sale = {
   product_id: string; sale_date: string; status: string; refunded_at: string | null; recipient: string | null;
   kind: string; quantity: number | null; commission_value: number | null; transaction_code: string;
-  buyer_email: string | null; buyer_phone: string | null; campaign_id: string | null; adset_id: string | null; ad_id: string | null;
+  buyer_name: string | null; buyer_email: string | null; buyer_phone: string | null; campaign_id: string | null; adset_id: string | null; ad_id: string | null;
   src: string | null; src_tag: string | null; utm_source: string | null; raw: unknown;
 };
 const ignoredIndication = (s: Sale) =>
   hasIndicationMarker(s.raw) || [s.src, s.src_tag, s.utm_source, s.campaign_id, s.adset_id, s.ad_id].some(isIndicationText);
 /** Paid revenue exactly as Visão Geral counts it. */
-const saleRevenue = (s: Sale) => (ignoredIndication(s) ? 0 : revenueOf(s));
-const isOrder = (s: Sale) => isPaid(s.status) && isPrincipal(s.kind) && Number(s.quantity ?? 1) === 1 && saleRevenue(s) > 0;
+export const saleRevenue = (s: Sale) => (ignoredIndication(s) ? 0 : revenueOf(s));
+export const isOrder = (s: Sale) => isPaid(s.status) && isPrincipal(s.kind) && Number(s.quantity ?? 1) === 1 && saleRevenue(s) > 0;
 
-async function loadSales(client: Client, company: string, start: string, end: string) {
+export async function loadSales(client: Client, company: string, start: string, end: string) {
   return pages<Sale>((o) =>
     client.from("celetus_sales")
-      .select("product_id,sale_date,status,refunded_at,recipient,kind,quantity,commission_value,transaction_code,buyer_email,buyer_phone,campaign_id,adset_id,ad_id,src,src_tag,utm_source,raw")
+      .select("product_id,sale_date,status,refunded_at,recipient,kind,quantity,commission_value,transaction_code,buyer_name,buyer_email,buyer_phone,campaign_id,adset_id,ad_id,src,src_tag,utm_source,raw")
       .eq("user_id", company).gte("sale_date", iso(start)).lte("sale_date", iso(end, true)).order("id").range(o, o + 999),
   );
 }
@@ -76,7 +76,7 @@ async function loadInvest(client: Client, company: string, start: string, end: s
   const tax = (d: string) => Number((taxes.data ?? []).find((t) => t.year === +d.slice(0, 4) && t.month === +d.slice(5, 7))?.investment_tax_rate ?? 0.1215);
   return rows.filter((r) => r.invest_manual != null).map((r) => ({ ...r, amount: Number(r.invest_manual) * (1 + tax(r.date)) }));
 }
-async function loadProducts(client: Client, company: string) {
+export async function loadProducts(client: Client, company: string) {
   const { data } = await client.from("products").select("id,name,display_name,business_line,src").eq("user_id", company);
   return new Map((data ?? []).map((p) => [p.id, { ...p, label: p.display_name || p.name, line: classifyProduct(p) }]));
 }
@@ -122,6 +122,11 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
       pages<{ stage: string }>((o) => client.from("crm_contacts").select("stage").eq("company_id", company).order("id").range(o, o + 999)),
       client.from("crm_events").select("id,type,title,amount,source,occurred_at,crm_contacts(name)").eq("company_id", company).neq("type", "etapa_alterada").order("occurred_at", { ascending: false }).limit(12),
     ]);
+    const [gestor, apps] = await Promise.all([
+      client.from("crm_agent_reports").select("id,title,summary,created_at").eq("company_id", company).eq("agent", "gestor").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      client.from("crm_mentoria_applications").select("status").eq("company_id", company).limit(5000),
+    ]);
+    const openApps = (apps.data ?? []).filter((a) => isOpenApplication(a.status)).length;
     const cur = summarize(sales), prev = summarize(prevSales);
     const investTotal = invest.reduce((s, i) => s + i.amount, 0);
     const prevInvestTotal = prevInvest.reduce((s, i) => s + i.amount, 0);
@@ -142,6 +147,8 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
       daily, funnel: reached, lost: counts["perdido"] ?? 0, totalContacts: stages.length, lines,
       feed: (feed.data ?? []).map((e) => ({ ...e, name: (e.crm_contacts as { name: string | null } | null)?.name ?? null })),
       products: table.slice(0, 8),
+      gestor: gestor.data ? { ...gestor.data, summary: (Array.isArray(gestor.data.summary) ? gestor.data.summary : []) as string[] } : null,
+      openApps, hasMentoria: (apps.data ?? []).length > 0,
     };
   });
 
@@ -222,7 +229,7 @@ export const getCrmRecovery = createServerFn({ method: "GET" })
     const six = new Date(Date.now() - 183 * 86400000).toISOString();
     const [all, open, settings] = await Promise.all([
       pages<{ status: string; amount: number; pending_at: string }>((o) => client.from("crm_recovery").select("status,amount,pending_at").eq("company_id", company).gte("pending_at", six).order("id").range(o, o + 999)),
-      client.from("crm_recovery").select("id,product_name,amount,pending_at,status,crm_contacts(id,name,phone,email)").eq("company_id", company).eq("status", "aberto").order("pending_at", { ascending: false }).limit(200),
+      client.from("crm_recovery").select("id,product_name,amount,customer_amount,pending_at,status,crm_contacts(id,name,phone,email)").eq("company_id", company).eq("status", "aberto").order("pending_at", { ascending: false }).limit(200),
       client.from("crm_settings").select("recovery_template").eq("company_id", company).maybeSingle(),
     ]);
     const inPeriod = all.filter((x) => x.pending_at >= iso(r.start) && x.pending_at <= iso(r.end, true));
@@ -283,7 +290,11 @@ export const getCrmSettings = createServerFn({ method: "GET" })
       client.from("crm_settings").select("*").eq("company_id", company).maybeSingle(),
       client.from("products").select("id,name,display_name,business_line,is_active").eq("user_id", company).order("name"),
     ]);
-    return { template: s.data?.recovery_template ?? DEFAULT_TEMPLATE, lastSync: s.data?.last_sync_at ?? null, products: p.data ?? [] };
+    return {
+      template: s.data?.recovery_template ?? DEFAULT_TEMPLATE, lastSync: s.data?.last_sync_at ?? null, products: p.data ?? [],
+      mentoriaToken: s.data?.mentoria_token ?? null, mentoriaLastAt: s.data?.mentoria_last_received_at ?? null,
+      mentoriaLastCounts: (s.data?.mentoria_last_counts ?? null) as Record<string, number> | null,
+    };
   });
 
 export const saveCrmTemplate = createServerFn({ method: "POST" })
