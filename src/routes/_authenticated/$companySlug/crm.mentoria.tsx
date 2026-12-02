@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { brl } from "@/lib/business/model";
 import { crmPeriodSchema, type CrmPeriod } from "@/lib/crm/crm.functions";
 import { getCrmMentoria } from "@/lib/crm/crm2.functions";
+import { whatsappLink } from "@/lib/crm/intake";
 import { ContactSheet, Empty, Kpi, PageHeader, PeriodPicker, fmtDate, waLink } from "@/components/crm/CrmParts";
 
 const mQuery = (s: CrmPeriod) => queryOptions({ queryKey: ["crm", "mentoria", s], queryFn: () => getCrmMentoria({ data: s }) });
@@ -83,11 +84,24 @@ function MentoriaPage() {
           <CardHeader><CardTitle className="text-base">Próximas sessões e calls</CardTitle><CardDescription>Do Mentoria Tannus</CardDescription></CardHeader>
           <CardContent>{d.upcoming.length === 0 ? <p className="text-sm text-muted-foreground">Nada agendado.</p> : (
             <ul className="space-y-3 text-sm">{d.upcoming.map((u) => (
-              <li key={u.id} className="flex items-start justify-between gap-2">
-                <button className="min-w-0 text-left" onClick={() => u.contactId && setOpen(u.contactId)}>
-                  <div className="text-xs text-muted-foreground">{when(u.at)}</div>
-                  <div className="truncate font-medium">{u.name ?? "—"}</div><div className="text-xs text-muted-foreground">{u.title}</div></button>
-                {u.url && <Button size="icon" variant="ghost" asChild aria-label="Abrir reunião"><a href={u.url} target="_blank" rel="noreferrer"><Video className="h-4 w-4" /></a></Button>}
+              <li key={u.id} className="space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <button className="min-w-0 text-left" onClick={() => u.contactId && setOpen(u.contactId)}>
+                    <div className="text-xs text-muted-foreground">{when(u.at)}</div>
+                    <div className="truncate font-medium">{u.name ?? "—"}</div>
+                    <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                      <span>{u.title}</span>
+                      {u.paid === true && <Badge className="bg-emerald-600 px-1.5 py-0 text-[10px] text-white hover:bg-emerald-600">pago</Badge>}
+                      {u.paid === false && <Badge variant="outline" className="border-amber-500 px-1.5 py-0 text-[10px] text-amber-700">não achei o pagamento</Badge>}
+                    </div>
+                  </button>
+                  <div className="flex shrink-0">
+                    {u.url && <Button size="icon" variant="ghost" asChild aria-label="Mandar link no WhatsApp" title="Mandar link no WhatsApp"><a href={whatsappLink({ phone: u.phone, name: u.name, startISO: u.at, url: u.url, kind: u.kind })} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4 text-emerald-600" /></a></Button>}
+                    {u.url && <Button size="icon" variant="ghost" asChild aria-label="Abrir reunião"><a href={u.url} target="_blank" rel="noreferrer"><Video className="h-4 w-4" /></a></Button>}
+                  </div>
+                </div>
+                {u.problem && <p className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">{u.problem}</p>}
+                {u.salesPage && <a href={u.salesPage} target="_blank" rel="noreferrer" className="text-xs text-primary underline-offset-2 hover:underline">Página de vendas</a>}
               </li>))}</ul>)}</CardContent>
         </Card>
       </div>

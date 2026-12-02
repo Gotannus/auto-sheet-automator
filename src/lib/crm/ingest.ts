@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
 import { normalizeEmail, normalizePhone, isActiveMentorship } from "./model";
+import { parseIntake } from "./intake";
 import { chunk, recomputeContacts, resolveContacts, type Candidate } from "./sync";
 import { aggregateMembers, hashText, memberKey, parseWhatsApp } from "./whatsapp";
 
@@ -45,7 +46,7 @@ export async function ingestMentoria(client: Client, companyId: string, p: Mento
   const who = (name: string | null, email: string | null, phone: string | null): Candidate => ({ name, email: normalizeEmail(email), phone: normalizePhone(phone), origin: "Mentoria Tannus" });
   const cands = [
     ...B.applications.map((a) => who(a.name, a.email, a.phone)),
-    ...B.bookings.map((a) => who(a.name, a.email, null)),
+    ...B.bookings.map((a) => who(a.name, a.email, parseIntake(a.notes).phone)),
     ...B.mentorships.map((a) => who(a.mentorado_name, a.mentorado_email, a.mentorado_phone)),
     ...B.sessions.map((a) => who(a.mentorado_name, a.mentorado_email, a.mentorado_phone)),
     ...B.payments.map((a) => who(a.mentorado_name, a.mentorado_email, a.mentorado_phone)),
@@ -67,8 +68,9 @@ export async function ingestMentoria(client: Client, companyId: string, p: Mento
     return { ...common(a), external_updated_at: ts(a.updated_at), external_id: a.id, contact_id: c, name: a.name, email: normalizeEmail(a.email), phone: normalizePhone(a.phone), goals: a.goals, challenges: a.challenges, investment: a.investment, availability: a.availability, status: a.status, notes: a.notes };
   });
   const books = B.bookings.map((a) => {
-    const c = cid(a.email, null);
-    ev(c, { type: "sessao", title: "Call agendada", detail: ts(a.scheduled_at) ? `para ${new Date(a.scheduled_at!).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : a.status, occurred_at: ts(a.created_at) ?? nowIso(), external_ref: `mt:booking:${a.id}` });
+    const intake = parseIntake(a.notes);
+    const c = cid(a.email, intake.phone);
+    ev(c, { type: "sessao", title: intake.kind === "raio_x" ? "Raio X agendado" : "Call agendada", detail: ts(a.scheduled_at) ? `para ${new Date(a.scheduled_at!).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}` : a.status, occurred_at: ts(a.created_at) ?? nowIso(), external_ref: `mt:booking:${a.id}` });
     return { ...common(a), external_updated_at: ts(a.updated_at), external_id: a.id, contact_id: c, name: a.name, email: normalizeEmail(a.email), scheduled_at: ts(a.scheduled_at), duration_minutes: a.duration_minutes, status: a.status, meeting_url: a.meeting_url, notes: a.notes };
   });
   const ments = B.mentorships.map((a) => {

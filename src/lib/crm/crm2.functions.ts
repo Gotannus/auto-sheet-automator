@@ -5,6 +5,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
 import { applicationChance, byEngagement, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
 import { crmPeriodSchema, crmRange, ctx, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
+import { parseIntake, safePageUrl, type BookingKind } from "./intake";
 
 const DAY = 86400000;
 
@@ -21,7 +22,7 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
       pages<{ email: string | null; phone: string | null; status: string | null; total_value: number | null }>((o) =>
         client.from("crm_mentoria_mentorships").select("email,phone,status,total_value").eq("company_id", company).order("id").range(o, o + 999)),
       client.from("crm_mentoria_sessions").select("id,contact_id,name,title,scheduled_at,status").eq("company_id", company).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(30),
-      client.from("crm_mentoria_bookings").select("id,contact_id,name,scheduled_at,status,meeting_url").eq("company_id", company).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(30),
+      client.from("crm_mentoria_bookings").select("id,contact_id,name,email,scheduled_at,status,meeting_url,notes").eq("company_id", company).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(30),
       loadSales(client, company, r.start, r.end),
       loadProducts(client, company),
     ]);
@@ -63,9 +64,29 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
     const active = ments.filter((m) => isActiveMentorship(m.status));
     const portfolio = active.reduce((s, m) => s + Number(m.total_value ?? 0), 0);
     const notCancelled = (st: string | null) => !/cancel/i.test(st ?? "");
-    const upcoming = [
-      ...(sessions.data ?? []).filter((x) => notCancelled(x.status)).map((x) => ({ id: `s:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: x.title || "Sessão de mentoria", url: null as string | null })),
-      ...(bookings.data ?? []).filter((x) => notCancelled(x.status)).map((x) => ({ id: `b:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: "Call agendada", url: x.meeting_url })),
+    // Raio X marcado pela página de obrigado: confere se a compra entrou (pelo e-mail).
+    const upBookings = (bookings.data ?? []).filter((x) => notCancelled(x.status)).map((x) => ({ ...x, intake: parseIntake(x.notes) }));
+    const rxEmails = [...new Set(upBookings.filter((b) => b.intake.kind === "raio_x").flatMap((b) => [b.email, normalizeEmail(b.email)]).filter(Boolean))] as string[];
+    const paidEmails = new Set<string>();
+    if (rxEmails.length) {
+      const { data: rx } = await client.from("celetus_sales").select("product_id,status,kind,buyer_email").eq("user_id", company).in("buyer_email", rxEmails);
+      for (const s of rx ?? []) {
+        const p = products.get(s.product_id);
+        const e = normalizeEmail(s.buyer_email);
+        if (e && p && (p.line === "Raio X" || p.line === "Mentorias") && isPaid(s.status) && isPrincipal(s.kind)) paidEmails.add(e);
+      }
+    }
+    type Upcoming = { id: string; contactId: string | null; at: string; name: string | null; title: string; url: string | null; kind: BookingKind; phone: string | null; problem: string | null; salesPage: string | null; paid: boolean | null };
+    const upcoming: Upcoming[] = [
+      ...(sessions.data ?? []).filter((x) => notCancelled(x.status)).map((x): Upcoming => ({ id: `s:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: x.title || "Sessão de mentoria", url: null, kind: "mentoria", phone: null, problem: null, salesPage: null, paid: null })),
+      ...upBookings.map((x): Upcoming => {
+        const rx = x.intake.kind === "raio_x";
+        const e = normalizeEmail(x.email);
+        return {
+          id: `b:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: rx ? "Raio X" : "Call agendada", url: x.meeting_url,
+          kind: x.intake.kind, phone: x.intake.phone, problem: x.intake.text, salesPage: safePageUrl(x.intake.salesPage), paid: rx ? !!(e && paidEmails.has(e)) : null,
+        };
+      }),
     ].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 20);
     return {
       range: r, connected, lastReceived: settings.data?.mentoria_last_received_at ?? null, hasData: apps.length + ments.length > 0,
