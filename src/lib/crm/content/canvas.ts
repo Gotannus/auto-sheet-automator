@@ -145,7 +145,7 @@ function blocksFor(format: CarouselFormat, s: CarouselSlide, t: Theme): Block[] 
   const base = { color: t.ink, strongColor: t.strong };
   if (format === "tweet") {
     return [
-      { ...base, segs: segsOf(s.titulo, s.destaques), family: SANS, size: 54, weight: 700, boldWeight: 700, lineHeight: 1.22, gapAfter: 30 },
+      { ...base, segs: segsOf(s.titulo, s.destaques), family: SANS, size: 64, weight: 700, boldWeight: 700, lineHeight: 1.16, gapAfter: 36 },
       { ...base, segs: segsOf(s.subtitulo), family: SANS, size: 36, weight: 500, boldWeight: 700, lineHeight: 1.3, color: t.muted, gapAfter: 30 },
       { ...base, segs: segsOf(s.texto, s.destaques), family: SANS, size: 46, weight: 400, boldWeight: 700, lineHeight: 1.42, gapAfter: 0 },
     ].filter((b) => b.segs.length);
