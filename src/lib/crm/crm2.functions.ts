@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
-import { applicationChance, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
+import { applicationChance, byEngagement, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
 import { crmPeriodSchema, crmRange, ctx, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
 
 const DAY = 86400000;
@@ -84,28 +84,27 @@ export const getCrmGroups = createServerFn({ method: "GET" })
     const members = await pages<{ id: string; group_id: string; contact_id: string | null; display_name: string | null; phone: string | null; joined_at: string | null; left_at: string | null; messages: number; last_message_at: string | null }>((o) =>
       client.from("crm_group_members").select("id,group_id,contact_id,display_name,phone,joined_at,left_at,messages,last_message_at").eq("company_id", company).order("id").range(o, o + 999));
     const cids = [...new Set(members.map((m) => m.contact_id).filter(Boolean))] as string[];
-    const purchases = new Map<string, number>(), rev90 = new Map<string, number>();
-    const since90 = new Date(Date.now() - 90 * DAY).toISOString();
+    const purchases = new Map<string, number>();
     for (let i = 0; i < cids.length; i += 150) {
-      const part = cids.slice(i, i + 150);
-      const [{ data: cs }, evs] = await Promise.all([
-        client.from("crm_contacts").select("id,purchases").eq("company_id", company).in("id", part),
-        pages<{ contact_id: string; amount: number | null }>((o) => client.from("crm_events").select("contact_id,amount").eq("company_id", company).eq("type", "compra").gte("occurred_at", since90).in("contact_id", part).order("id").range(o, o + 999)),
-      ]);
+      const { data: cs } = await client.from("crm_contacts").select("id,purchases").eq("company_id", company).in("id", cids.slice(i, i + 150));
       for (const c of cs ?? []) purchases.set(c.id, c.purchases);
-      for (const e of evs) rev90.set(e.contact_id, (rev90.get(e.contact_id) ?? 0) + Number(e.amount ?? 0));
     }
-    const now = Date.now(), month = new Date(); month.setDate(1); month.setHours(0, 0, 0, 0);
-    const cards = (groups ?? []).map((g) => {
+    const now = Date.now();
+    // Engajamento nos 30 dias até a última importação (a conversa exportada é uma foto daquele momento).
+    const countMsgs = async (groupId: string, from: number, to: number) => {
+      const { count } = await client.from("crm_group_messages").select("id", { count: "exact", head: true })
+        .eq("company_id", company).eq("group_id", groupId).gt("sent_at", new Date(from).toISOString()).lte("sent_at", new Date(to).toISOString());
+      return count ?? 0;
+    };
+    const cards = (await Promise.all((groups ?? []).map(async (g) => {
+      const ref = g.last_import_at ? Math.min(now, Date.parse(g.last_import_at)) : now;
       const ms = members.filter((m) => m.group_id === g.id && !m.left_at);
-      const active = ms.filter((m) => m.last_message_at && now - Date.parse(m.last_message_at) <= 30 * DAY).length;
-      const pct = ms.length ? active / ms.length : 0;
-      const revenue = [...new Set(ms.map((m) => m.contact_id).filter(Boolean))].reduce((s, c) => s + (rev90.get(c!) ?? 0), 0);
-      return {
-        ...g, members: ms.length, activePct: pct, joinedMonth: ms.filter((m) => m.joined_at && Date.parse(m.joined_at) >= month.getTime()).length,
-        revenue, status: pct >= 0.3 ? "Saudável" : pct >= 0.15 ? "Atenção" : "Parado",
-      };
-    });
+      const talkers30 = ms.filter((m) => m.last_message_at && Date.parse(m.last_message_at) > ref - 30 * DAY).length;
+      const [msgs30, msgsPrev30] = await Promise.all([countMsgs(g.id, ref - 30 * DAY, ref), countMsgs(g.id, ref - 60 * DAY, ref - 30 * DAY)]);
+      const act = { members: ms.length, talkers30, msgs30, msgsPrev30 };
+      return { ...g, ...act, ...groupEngagement(act) };
+    }))).sort(byEngagement);
+    const topId = cards[0] && cards[0].talkers30 + cards[0].msgs30 > 0 ? cards[0].id : null;
     const groupId = data.group ?? cards[0]?.id;
     const days = data.days ?? "60";
     const cleanup = members.filter((m) => m.group_id === groupId && !m.left_at).filter((m) => {
@@ -114,7 +113,7 @@ export const getCrmGroups = createServerFn({ method: "GET" })
       return !m.last_message_at || now - Date.parse(m.last_message_at) > Number(days) * DAY;
     }).map((m) => ({ id: m.id, name: m.display_name, phone: m.phone, joined_at: m.joined_at, last_message_at: m.last_message_at, messages: m.messages, contactId: m.contact_id }))
       .sort((a, b) => (a.last_message_at ?? "").localeCompare(b.last_message_at ?? ""));
-    return { groups: cards, groupId: groupId ?? null, days, cleanup: cleanup.slice(0, 2000), cleanupTotal: cleanup.length };
+    return { groups: cards, topId, groupId: groupId ?? null, days, cleanup: cleanup.slice(0, 2000), cleanupTotal: cleanup.length };
   });
 
 export const importWhatsappExport = createServerFn({ method: "POST" })

@@ -2,11 +2,10 @@ import { useMemo, useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { queryOptions, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Info, MessagesSquare, Upload } from "lucide-react";
+import { Flame, Info, MessagesSquare, TrendingDown, TrendingUp, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,9 +13,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { brl } from "@/lib/business/model";
 import { getCrmGroups, importWhatsappExport, markMembersRemoved } from "@/lib/crm/crm2.functions";
-import { ContactSheet, Empty, PageHeader, fmtDate, fmtPhone } from "@/components/crm/CrmParts";
+import type { GroupHealth } from "@/lib/crm/model";
+import { ContactSheet, Empty, PageHeader, fmtDate, fmtPhone, tintStyle, type CrmTone } from "@/components/crm/CrmParts";
+
+const HEALTH_TONE: Record<GroupHealth, CrmTone> = { "Saudável": "green", "Atenção": "amber", "Parado": "red" };
+const nf1 = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: n < 10 ? 1 : 0 });
 
 const search = z.object({ group: z.string().uuid().optional(), days: z.enum(["30", "60", "90", "nunca"]).optional() });
 type S = z.infer<typeof search>;
@@ -61,9 +63,10 @@ function GroupsPage() {
   const pickedRows = useMemo(() => cleanup.filter((m) => picked.has(m.id)), [cleanup, picked]);
   const copyList = () => navigator.clipboard.writeText(pickedRows.map((m) => (m.phone ? `+${m.phone}` : m.name)).join("\n")).then(() => toast.success("Lista copiada"));
   const current = d?.groups.find((g) => g.id === d.groupId);
+  const maxTalkers = Math.max(1, ...(d?.groups ?? []).map((g) => g.talkers30));
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Grupos de WhatsApp" subtitle="Saúde de cada grupo e limpeza de quem nunca participa." />
+      <PageHeader title="Grupos de WhatsApp" subtitle="Saúde pelo engajamento: quem fala e quanto se fala nos últimos 30 dias. Mais engajado primeiro." />
       <Alert><Info className="h-4 w-4" /><AlertDescription>Por enquanto os dados vêm da conversa exportada do WhatsApp (Mais opções → Exportar conversa → Sem mídia). O WhatsApp em tempo real virá depois, com um provedor conectado.</AlertDescription></Alert>
       <Card>
         <CardHeader><CardTitle className="text-base">Importar conversa</CardTitle><CardDescription>Envie o .txt ou o .zip exportado. Reimportar a mesma conversa não duplica nada.</CardDescription></CardHeader>
@@ -82,15 +85,24 @@ function GroupsPage() {
           {d.groups.map((g) => (
             <Card key={g.id} className={`cursor-pointer ${g.id === d.groupId ? "ring-2 ring-primary" : ""}`} onClick={() => { setPicked(new Set()); navigate({ search: { ...s, group: g.id } }); }}>
               <CardHeader className="flex-row items-center gap-3 space-y-0">
-                <div className="flex h-9 w-9 items-center justify-center rounded-md bg-business-profit/10 text-business-profit"><MessagesSquare className="h-4 w-4" /></div>
-                <div className="min-w-0 flex-1"><CardTitle className="truncate text-sm">{g.name}</CardTitle><CardDescription className="text-xs">{g.members.toLocaleString("pt-BR")} membros · +{g.joinedMonth} no mês</CardDescription></div>
-                <Badge variant={g.status === "Saudável" ? "default" : g.status === "Atenção" ? "secondary" : "destructive"}>{g.status}</Badge>
+                <div className="flex h-9 w-9 items-center justify-center rounded-md" style={tintStyle(HEALTH_TONE[g.status])}><MessagesSquare className="h-4 w-4" /></div>
+                <div className="min-w-0 flex-1">
+                  <CardTitle className="truncate text-sm">{g.name}</CardTitle>
+                  <CardDescription className="flex items-center gap-1.5 text-xs">
+                    {g.members.toLocaleString("pt-BR")} membros
+                    {g.id === d.topId && <span className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium" style={tintStyle("violet")}><Flame className="h-3 w-3" />Mais engajado</span>}
+                  </CardDescription>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium" style={tintStyle(HEALTH_TONE[g.status])}><span className="h-1.5 w-1.5 rounded-full bg-current" />{g.status}</span>
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Ativos nos últimos 30 dias</span><b>{Math.round(g.activePct * 100)}%</b></div>
-                <div className="h-1.5 rounded bg-muted"><div className="h-1.5 rounded bg-primary" style={{ width: `${Math.round(g.activePct * 100)}%` }} /></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Receita gerada pelos membros (90 dias)</span><b>{brl(g.revenue)}</b></div>
-                <div className="text-xs text-muted-foreground">Última importação: {fmtDate(g.last_import_at)}</div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Pessoas que falaram (30 dias)</span><b className="tabular-nums">{g.talkers30.toLocaleString("pt-BR")} <span className="font-normal text-muted-foreground">· {nf1(g.activePct * 100)}% do grupo</span></b></div>
+                <div className="h-1.5 rounded bg-muted" title="Comparado ao grupo mais engajado"><div className="h-1.5 rounded bg-primary" style={{ width: `${Math.round((g.talkers30 / maxTalkers) * 100)}%` }} /></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Mensagens por dia</span>
+                  <b className="inline-flex items-center gap-1.5 tabular-nums">{nf1(g.perDay)}
+                    {g.trend !== null && <span className="inline-flex items-center gap-0.5 text-xs font-medium" style={{ color: `var(--crm-${g.trend >= 0 ? "green" : "red"})` }}>{g.trend >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}{g.trend >= 0 ? "+" : ""}{Math.round(g.trend * 100)}%</span>}
+                  </b></div>
+                <div className="text-xs text-muted-foreground">30 dias até a importação de {fmtDate(g.last_import_at)}{g.trend !== null && " · comparado aos 30 dias anteriores"}</div>
               </CardContent>
             </Card>))}
         </div>

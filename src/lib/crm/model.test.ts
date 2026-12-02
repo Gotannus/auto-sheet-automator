@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey } from "./model";
+import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement } from "./model";
 
 describe("crm rules", () => {
   it("normalizes BR phones to 55 + digits", () => {
@@ -54,5 +54,15 @@ describe("crm rules", () => {
     expect(isOpenApplication("aprovado")).toBe(false);
     const now = Date.parse("2026-12-01T12:00:00Z");
     expect(applicationChance({ score: 60, investment: "R$ 3.000–5.000", purchases: 2, createdAt: "2026-12-01T00:00:00Z" }, now)).toBe(80);
+  });
+  it("group health is engagement only: size does not make a group healthy", () => {
+    const big = { members: 1024, talkers30: 6, msgs30: 40, msgsPrev30: 50 };
+    const lively = { members: 1022, talkers30: 214, msgs30: 2880, msgsPrev30: 2400 };
+    expect(groupEngagement(big).status).toBe("Parado");
+    expect(groupEngagement(lively).status).toBe("Saudável");
+    expect(groupEngagement(lively).perDay).toBe(96);
+    expect(groupEngagement(lively).trend).toBeCloseTo(0.2);
+    expect(groupEngagement({ members: 900, talkers30: 12, msgs30: 120, msgsPrev30: 0 })).toMatchObject({ status: "Atenção", trend: null });
+    expect([big, lively].sort(byEngagement)[0]).toBe(lively);
   });
 });

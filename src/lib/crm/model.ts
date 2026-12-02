@@ -184,3 +184,21 @@ export function applicationChance(a: { score: number; investment: string | null;
 
 export const isOpenApplication = (status: string | null) => ["novo", "em_analise", "new", "pending"].includes(norm(String(status ?? "")).replace(/\s+/g, "_"));
 export const isActiveMentorship = (status: string | null) => /^(ativ|active|em_andamento|andamento)/.test(norm(String(status ?? "")));
+
+// ---------------------------------------------------------------- Grupos
+export type GroupHealth = "Saudável" | "Atenção" | "Parado";
+export type GroupActivity = { members: number; talkers30: number; msgs30: number; msgsPrev30: number };
+/**
+ * Saúde do grupo = engajamento: quantas pessoas falaram e quantas mensagens por
+ * dia nos 30 dias até a última importação. Tamanho do grupo, entradas e receita
+ * não entram na conta.
+ */
+export function groupEngagement(g: GroupActivity) {
+  const perDay = g.msgs30 / 30;
+  const activePct = g.members ? g.talkers30 / g.members : 0;
+  const status: GroupHealth = perDay >= 10 && g.talkers30 >= 10 ? "Saudável" : perDay >= 2 && g.talkers30 >= 3 ? "Atenção" : "Parado";
+  const trend = g.msgsPrev30 > 0 ? (g.msgs30 - g.msgsPrev30) / g.msgsPrev30 : null;
+  return { perDay, activePct, status, trend };
+}
+/** Do mais engajado para o menos: mais pessoas falando; empate pelo volume de mensagens. */
+export const byEngagement = (a: GroupActivity, b: GroupActivity) => b.talkers30 - a.talkers30 || b.msgs30 - a.msgs30;
