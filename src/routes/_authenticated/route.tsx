@@ -22,6 +22,7 @@ import {
   MessagesSquare,
   Bot,
   SlidersHorizontal,
+  Images,
 } from "lucide-react";
 
 import { companyPath, getCompanySlugFromPath } from "@/lib/celetus/workspaces";
@@ -80,6 +81,7 @@ function AuthedLayout() {
                 <NavItem to={companyPath(slug, "crm/campanhas")} icon={<Megaphone className="h-4 w-4" />}>Campanhas</NavItem>
                 <NavItem to={companyPath(slug, "crm/mentoria")} icon={<GraduationCap className="h-4 w-4" />}>Mentoria</NavItem>
                 <NavItem to={companyPath(slug, "crm/grupos")} icon={<MessagesSquare className="h-4 w-4" />}>Grupos WhatsApp</NavItem>
+                <NavItem to={companyPath(slug, "crm/conteudos")} icon={<Images className="h-4 w-4" />}>Conteúdos</NavItem>
                 <NavItem to={companyPath(slug, "crm/agentes")} icon={<Bot className="h-4 w-4" />}>Agentes IA</NavItem>
                 <NavItem to={companyPath(slug, "crm/configuracoes")} icon={<SlidersHorizontal className="h-4 w-4" />}>Configurações do CRM</NavItem>
                 <div className="my-2 border-t border-white/10" />

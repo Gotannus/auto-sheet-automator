@@ -33,6 +33,7 @@ import { Route as AuthenticatedCompanySlugCrmAgentesRouteImport } from './routes
 import { Route as AuthenticatedCompanySlugCrmCampanhasRouteImport } from './routes/_authenticated/$companySlug/crm.campanhas'
 import { Route as AuthenticatedCompanySlugCrmConfiguracoesRouteImport } from './routes/_authenticated/$companySlug/crm.configuracoes'
 import { Route as AuthenticatedCompanySlugCrmContatosRouteImport } from './routes/_authenticated/$companySlug/crm.contatos'
+import { Route as AuthenticatedCompanySlugCrmConteudosRouteImport } from './routes/_authenticated/$companySlug/crm.conteudos'
 import { Route as AuthenticatedCompanySlugCrmFunilRouteImport } from './routes/_authenticated/$companySlug/crm.funil'
 import { Route as AuthenticatedCompanySlugCrmGruposRouteImport } from './routes/_authenticated/$companySlug/crm.grupos'
 import { Route as AuthenticatedCompanySlugCrmMentoriaRouteImport } from './routes/_authenticated/$companySlug/crm.mentoria'
@@ -178,6 +179,12 @@ const AuthenticatedCompanySlugCrmContatosRoute =
     path: '/$companySlug/crm/contatos',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedCompanySlugCrmConteudosRoute =
+  AuthenticatedCompanySlugCrmConteudosRouteImport.update({
+    id: '/$companySlug/crm/conteudos',
+    path: '/$companySlug/crm/conteudos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedCompanySlugCrmFunilRoute =
   AuthenticatedCompanySlugCrmFunilRouteImport.update({
     id: '/$companySlug/crm/funil',
@@ -250,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
   '/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   '/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
+  '/$companySlug/crm/conteudos': typeof AuthenticatedCompanySlugCrmConteudosRoute
   '/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
   '/$companySlug/crm/grupos': typeof AuthenticatedCompanySlugCrmGruposRoute
   '/$companySlug/crm/mentoria': typeof AuthenticatedCompanySlugCrmMentoriaRoute
@@ -283,6 +291,7 @@ export interface FileRoutesByTo {
   '/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
   '/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   '/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
+  '/$companySlug/crm/conteudos': typeof AuthenticatedCompanySlugCrmConteudosRoute
   '/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
   '/$companySlug/crm/grupos': typeof AuthenticatedCompanySlugCrmGruposRoute
   '/$companySlug/crm/mentoria': typeof AuthenticatedCompanySlugCrmMentoriaRoute
@@ -318,6 +327,7 @@ export interface FileRoutesById {
   '/_authenticated/$companySlug/crm/campanhas': typeof AuthenticatedCompanySlugCrmCampanhasRoute
   '/_authenticated/$companySlug/crm/configuracoes': typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   '/_authenticated/$companySlug/crm/contatos': typeof AuthenticatedCompanySlugCrmContatosRoute
+  '/_authenticated/$companySlug/crm/conteudos': typeof AuthenticatedCompanySlugCrmConteudosRoute
   '/_authenticated/$companySlug/crm/funil': typeof AuthenticatedCompanySlugCrmFunilRoute
   '/_authenticated/$companySlug/crm/grupos': typeof AuthenticatedCompanySlugCrmGruposRoute
   '/_authenticated/$companySlug/crm/mentoria': typeof AuthenticatedCompanySlugCrmMentoriaRoute
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/$companySlug/crm/campanhas'
     | '/$companySlug/crm/configuracoes'
     | '/$companySlug/crm/contatos'
+    | '/$companySlug/crm/conteudos'
     | '/$companySlug/crm/funil'
     | '/$companySlug/crm/grupos'
     | '/$companySlug/crm/mentoria'
@@ -386,6 +397,7 @@ export interface FileRouteTypes {
     | '/$companySlug/crm/campanhas'
     | '/$companySlug/crm/configuracoes'
     | '/$companySlug/crm/contatos'
+    | '/$companySlug/crm/conteudos'
     | '/$companySlug/crm/funil'
     | '/$companySlug/crm/grupos'
     | '/$companySlug/crm/mentoria'
@@ -420,6 +432,7 @@ export interface FileRouteTypes {
     | '/_authenticated/$companySlug/crm/campanhas'
     | '/_authenticated/$companySlug/crm/configuracoes'
     | '/_authenticated/$companySlug/crm/contatos'
+    | '/_authenticated/$companySlug/crm/conteudos'
     | '/_authenticated/$companySlug/crm/funil'
     | '/_authenticated/$companySlug/crm/grupos'
     | '/_authenticated/$companySlug/crm/mentoria'
@@ -611,6 +624,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCompanySlugCrmContatosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/$companySlug/crm/conteudos': {
+      id: '/_authenticated/$companySlug/crm/conteudos'
+      path: '/$companySlug/crm/conteudos'
+      fullPath: '/$companySlug/crm/conteudos'
+      preLoaderRoute: typeof AuthenticatedCompanySlugCrmConteudosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/$companySlug/crm/funil': {
       id: '/_authenticated/$companySlug/crm/funil'
       path: '/$companySlug/crm/funil'
@@ -688,6 +708,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCompanySlugCrmCampanhasRoute: typeof AuthenticatedCompanySlugCrmCampanhasRoute
   AuthenticatedCompanySlugCrmConfiguracoesRoute: typeof AuthenticatedCompanySlugCrmConfiguracoesRoute
   AuthenticatedCompanySlugCrmContatosRoute: typeof AuthenticatedCompanySlugCrmContatosRoute
+  AuthenticatedCompanySlugCrmConteudosRoute: typeof AuthenticatedCompanySlugCrmConteudosRoute
   AuthenticatedCompanySlugCrmFunilRoute: typeof AuthenticatedCompanySlugCrmFunilRoute
   AuthenticatedCompanySlugCrmGruposRoute: typeof AuthenticatedCompanySlugCrmGruposRoute
   AuthenticatedCompanySlugCrmMentoriaRoute: typeof AuthenticatedCompanySlugCrmMentoriaRoute
@@ -723,6 +744,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedCompanySlugCrmConfiguracoesRoute,
   AuthenticatedCompanySlugCrmContatosRoute:
     AuthenticatedCompanySlugCrmContatosRoute,
+  AuthenticatedCompanySlugCrmConteudosRoute:
+    AuthenticatedCompanySlugCrmConteudosRoute,
   AuthenticatedCompanySlugCrmFunilRoute: AuthenticatedCompanySlugCrmFunilRoute,
   AuthenticatedCompanySlugCrmGruposRoute:
     AuthenticatedCompanySlugCrmGruposRoute,

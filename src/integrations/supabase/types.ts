@@ -390,6 +390,84 @@ export type Database = {
           },
         ]
       }
+      crm_content_posts: {
+        Row: {
+          alertas: string[]
+          call_kind: string | null
+          company_id: string
+          conceito: string
+          created_at: string
+          formato: string
+          hashtags: string[]
+          id: string
+          ideia_central: string
+          instagram_url: string | null
+          legenda: string
+          notes: string | null
+          option_index: number
+          posted_at: string | null
+          recorded_at: string | null
+          slides: NonNullable<Json>
+          source: string
+          source_ref: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          alertas?: string[]
+          call_kind?: string | null
+          company_id: string
+          conceito: string
+          created_at?: string
+          formato?: string
+          hashtags?: string[]
+          id?: string
+          ideia_central?: string
+          instagram_url?: string | null
+          legenda?: string
+          notes?: string | null
+          option_index?: number
+          posted_at?: string | null
+          recorded_at?: string | null
+          slides?: NonNullable<Json>
+          source?: string
+          source_ref?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          alertas?: string[]
+          call_kind?: string | null
+          company_id?: string
+          conceito?: string
+          created_at?: string
+          formato?: string
+          hashtags?: string[]
+          id?: string
+          ideia_central?: string
+          instagram_url?: string | null
+          legenda?: string
+          notes?: string | null
+          option_index?: number
+          posted_at?: string | null
+          recorded_at?: string | null
+          slides?: NonNullable<Json>
+          source?: string
+          source_ref?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crm_content_posts_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       crm_contacts: {
         Row: {
           company_id: string
