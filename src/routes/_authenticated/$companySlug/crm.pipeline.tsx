@@ -7,9 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { brl } from "@/lib/business/model";
-import { ALL_STAGES, STAGE_LABEL } from "@/lib/crm/model";
+import { ALL_STAGES } from "@/lib/crm/model";
 import { listCrmContacts, updateCrmContact } from "@/lib/crm/crm.functions";
-import { ContactSheet, Empty, Initials, PageHeader, ago } from "@/components/crm/CrmParts";
+import { ContactSheet, Empty, Initials, PageHeader, STAGE_TONE, StageBadge, ago, crmVar } from "@/components/crm/CrmParts";
 
 const MANUAL = ["proposta", "perdido"];
 const pipeQuery = (q: string, origin: string) => queryOptions({ queryKey: ["crm", "pipeline", q, origin], queryFn: () => listCrmContacts({ data: { q: q || undefined, origin: origin || undefined, sort: "score", limit: 1000 } }) });
@@ -54,17 +54,18 @@ function PipelinePage() {
             const col = rows.filter((r) => r.stage === st);
             const droppable = MANUAL.includes(st);
             return (
-              <div key={st} className={`w-64 shrink-0 rounded-lg border bg-card ${over === st ? "ring-2 ring-primary" : ""}`}
+              <div key={st} className={`w-64 shrink-0 rounded-xl border ${over === st ? "ring-2 ring-primary" : ""}`}
+                style={{ background: `color-mix(in oklab, ${crmVar(STAGE_TONE[st])} 6%, var(--card))` }}
                 onDragOver={(e) => { if (droppable) { e.preventDefault(); setOver(st); } }} onDragLeave={() => setOver(null)}
                 onDrop={(e) => { setOver(null); const id = e.dataTransfer.getData("text/plain"); const c = rows.find((r) => r.id === id); if (id && c && c.stage !== st) move.mutate({ id, stage: st }); }}>
                 <div className="border-b p-3">
-                  <div className="flex items-center justify-between text-sm font-medium">{STAGE_LABEL[st]}<Badge variant="secondary">{col.length}</Badge></div>
+                  <div className="flex items-center justify-between text-sm font-medium"><StageBadge stage={st} /><span className="text-xs font-semibold tabular-nums text-muted-foreground">{col.length}</span></div>
                   <div className="text-xs text-muted-foreground">LTV {brl(col.reduce((s, r) => s + Number(r.ltv), 0))}{droppable ? " · manual" : ""}</div>
                 </div>
                 <div className="max-h-[70vh] space-y-2 overflow-y-auto p-2">
                   {col.slice(0, 150).map((c) => (
                     <button key={c.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", c.id)} onClick={() => setOpen(c.id)}
-                      className="w-full rounded-md border bg-background p-2 text-left text-sm hover:border-primary/50">
+                      className="w-full rounded-lg border bg-card p-2.5 text-left text-sm shadow-sm hover:border-primary/50">
                       <div className="flex items-center gap-2"><Initials name={c.name} /><div className="min-w-0"><div className="truncate font-medium">{c.name || c.email || "Sem nome"}</div><div className="truncate text-xs text-muted-foreground">{c.origin ?? "—"}</div></div></div>
                       {c.tags.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{c.tags.map((t) => <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>)}</div>}
                       <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{brl(Number(c.ltv))}</span><span>{ago(c.last_activity_at)}</span><span>score {c.score}</span></div>

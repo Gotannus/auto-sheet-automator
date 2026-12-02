@@ -1,14 +1,16 @@
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Sparkles, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { Sparkles, ArrowUpRight, ArrowDownRight, DollarSign, Megaphone, TrendingUp, ShoppingCart, RotateCcw, GraduationCap } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { brl } from "@/lib/business/model";
 import { STAGE_LABEL } from "@/lib/crm/model";
 import { crmPeriodSchema, getCrmFunnel, type CrmPeriod } from "@/lib/crm/crm.functions";
-import { Empty, Kpi, PageHeader, PeriodPicker, ago } from "@/components/crm/CrmParts";
+import { Empty, Kpi, PageHeader, PeriodPicker, ago, crmVar, eventMeta, tintStyle, type CrmTone } from "@/components/crm/CrmParts";
+
+const LINE_TONE: Record<string, CrmTone> = { Infoprodutos: "blue", Mentorias: "violet", "Raio X": "amber", "Imersões": "teal", "Indicações": "pink", YouTube: "red" };
 
 const funnelQuery = (s: CrmPeriod) => queryOptions({ queryKey: ["crm", "funnel", s], queryFn: () => getCrmFunnel({ data: s }) });
 export const Route = createFileRoute("/_authenticated/$companySlug/crm/funil")({
@@ -45,34 +47,40 @@ function FunnelPage() {
       <PageHeader title="Funil" subtitle="Grupo → YouTube → Celetus → Raio X → aplicação → mentoria">
         <PeriodPicker value={search} onChange={(p) => navigate({ search: p })} />
       </PageHeader>
-      <Card className="border-dashed">
-        <CardContent className="flex items-start gap-3 p-4">
-          <Sparkles className="mt-0.5 h-5 w-5 text-primary" />
+      <Card className="border-crm-brand/30 bg-crm-deep text-white">
+        <CardContent className="flex items-start gap-4 p-5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-crm-brand text-white"><Sparkles className="h-5 w-5" /></span>
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2 font-medium">Resumo do dia · Agente Gestor
-              {d.gestor && <Badge variant="outline">{new Date(d.gestor.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Badge>}
-              <Link to="/$companySlug/crm/agentes" params={{ companySlug: "gotannus" }} className="ml-auto text-xs text-primary hover:underline">Ver relatório completo</Link></div>
-            {d.gestor ? (<><div className="text-sm">{d.gestor.title}</div><ul className="mt-1 list-disc pl-5 text-sm text-muted-foreground">{d.gestor.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></>)
-              : <p className="text-sm text-muted-foreground">Os agentes passam a rodar na etapa 3. Aqui vai aparecer o resumo diário com alertas e próximas ações.</p>}</div>
+              {d.gestor && <Badge variant="outline" className="border-white/20 text-white/80">{new Date(d.gestor.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Badge>}
+              <Link to="/$companySlug/crm/agentes" params={{ companySlug: "gotannus" }} className="ml-auto text-xs font-medium text-crm-side-active hover:underline">Ver relatório completo</Link></div>
+            {d.gestor ? (<><div className="text-sm">{d.gestor.title}</div><ul className="mt-1 list-disc pl-5 text-sm text-white/70">{d.gestor.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></>)
+              : <p className="text-sm text-white/70">Os agentes passam a rodar na etapa 3. Aqui vai aparecer o resumo diário com alertas e próximas ações.</p>}</div>
         </CardContent>
       </Card>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Kpi label="Receita líquida" value={brl(d.revenue)} hint={<Delta cur={d.revenue} prev={d.prevRevenue} />}>
-          <div className="h-8"><ResponsiveContainer><ComposedChart data={d.daily}><Line dataKey="revenue" dot={false} stroke="var(--chart-1)" strokeWidth={1.5} /></ComposedChart></ResponsiveContainer></div>
+        <Kpi label="Receita líquida" icon={<DollarSign />} color="blue" value={brl(d.revenue)} hint={<Delta cur={d.revenue} prev={d.prevRevenue} />}>
+          <div className="mt-3 h-9"><ResponsiveContainer><ComposedChart data={d.daily}><Line dataKey="revenue" dot={false} stroke="var(--crm-blue)" strokeWidth={2} /></ComposedChart></ResponsiveContainer></div>
         </Kpi>
-        <Kpi label="Investimento em anúncios" value={brl(d.invest)} hint={<>com imposto · <Delta cur={d.invest} prev={d.prevInvest} /></>} />
-        <Kpi label="Lucro após anúncios" value={brl(profit)} tone={profit < 0 ? "bad" : "good"} hint={`ROAS ${roas == null ? "—" : roas.toFixed(2).replace(".", ",")}`} />
-        <Kpi label="Pedidos pagos" value={d.orders.toLocaleString("pt-BR")} hint={`Ticket médio ${d.orders ? brl(d.revenue / d.orders) : "—"}`} />
-        <Kpi label="Pix/boleto pendentes" value={brl(d.pendingValue)} hint={`${d.pendingCount} pedidos não pagos no período`} />
-        <Kpi label="Aplicações de mentoria em aberto" value={d.hasMentoria ? d.openApps : "—"} hint={d.hasMentoria ? <Link to="/$companySlug/crm/mentoria" params={{ companySlug: "gotannus" }} className="text-primary hover:underline">Abrir fila</Link> : <Badge variant="outline">conecte o Mentoria Tannus em Configurações do CRM</Badge>} />
+        <Kpi label="Investimento em anúncios" icon={<Megaphone />} color="orange" value={brl(d.invest)} hint={<>com imposto · <Delta cur={d.invest} prev={d.prevInvest} /></>} />
+        <Kpi label="Lucro após anúncios" icon={<TrendingUp />} color="green" value={brl(profit)} tone={profit < 0 ? "bad" : "good"} hint={`ROAS ${roas == null ? "—" : roas.toFixed(2).replace(".", ",")}`} />
+        <Kpi label="Pedidos pagos" icon={<ShoppingCart />} color="violet" value={d.orders.toLocaleString("pt-BR")} hint={`Ticket médio ${d.orders ? brl(d.revenue / d.orders) : "—"}`} />
+        <Kpi label="Pix/boleto pendentes" icon={<RotateCcw />} color="amber" value={brl(d.pendingValue)} hint={`${d.pendingCount} pedidos não pagos no período`} />
+        <Kpi label="Aplicações de mentoria em aberto" icon={<GraduationCap />} color="pink" value={d.hasMentoria ? d.openApps : "—"} hint={d.hasMentoria ? <Link to="/$companySlug/crm/mentoria" params={{ companySlug: "gotannus" }} className="text-primary hover:underline">Abrir fila</Link> : <Badge variant="outline">conecte o Mentoria Tannus em Configurações do CRM</Badge>} />
       </div>
       <Card>
-        <CardHeader><CardTitle className="text-base">Receita × investimento por dia</CardTitle></CardHeader>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+          <CardTitle className="text-base">Receita × investimento por dia</CardTitle>
+          <div className="flex gap-4 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-crm-blue" />Receita</span>
+            <span className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded bg-crm-orange" />Investimento</span>
+          </div>
+        </CardHeader>
         <CardContent className="h-72">
           <ResponsiveContainer>
             <ComposedChart data={d.daily}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-              <XAxis dataKey="date" tickFormatter={(v: string) => v.slice(8) + "/" + v.slice(5, 7)} fontSize={11} />
-              <YAxis tickFormatter={(v: number) => brl(v).replace(",00", "")} fontSize={11} width={80} />
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="date" tickFormatter={(v: string) => v.slice(8) + "/" + v.slice(5, 7)} fontSize={11} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)" }} />
+              <YAxis tickFormatter={(v: number) => brl(v).replace(",00", "")} fontSize={11} width={80} tickLine={false} axisLine={false} tick={{ fill: "var(--muted-foreground)" }} />
               <Tooltip content={({ active, payload }) => {
                 const p = payload?.[0]?.payload as (typeof d.daily)[number] | undefined;
                 if (!active || !p) return null;
@@ -80,8 +88,8 @@ function FunnelPage() {
                   <div>Receita {brl(p.revenue)}</div><div>Investimento {brl(p.invest)}</div>
                   <div>ROAS {p.invest ? (p.revenue / p.invest).toFixed(2) : "—"}</div><div>Pedidos {p.orders}</div></div>;
               }} />
-              <Bar dataKey="revenue" fill="var(--chart-1)" radius={[3, 3, 0, 0]} />
-              <Line dataKey="invest" stroke="var(--destructive)" dot={false} strokeWidth={2} />
+              <Bar dataKey="revenue" fill="var(--crm-blue)" radius={[4, 4, 0, 0]} />
+              <Line dataKey="invest" stroke="var(--crm-orange)" dot={false} strokeWidth={2} />
             </ComposedChart>
           </ResponsiveContainer>
         </CardContent>
@@ -96,7 +104,7 @@ function FunnelPage() {
                 return (
                   <div key={f.stage} className="text-sm">
                     <div className="flex justify-between"><span>{STAGE_LABEL[f.stage]}</span><span className="tabular-nums">{f.count} <span className="text-muted-foreground">· chegaram {f.reached}{prev ? ` · ${pct(f.reached / prev)} da anterior` : ""}</span></span></div>
-                    <div className="mt-1 h-2 rounded bg-muted"><div className="h-2 rounded bg-primary" style={{ width: `${(f.reached / Math.max(1, d.totalContacts)) * 100}%` }} /></div>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted"><div className="h-2 rounded-full" style={{ width: `${(f.reached / Math.max(1, d.totalContacts)) * 100}%`, background: `color-mix(in oklab, var(--crm-blue) ${55 + i * 6}%, white)` }} /></div>
                   </div>
                 );
               })}
@@ -112,7 +120,7 @@ function FunnelPage() {
                 <div key={l.line}>
                   <div className="flex justify-between"><span>{l.line === "Indicações" ? "Indicações Celetus" : l.line}</span>
                     {off && !l.revenue ? <Badge variant="outline">não conectado</Badge> : <span className="tabular-nums">{brl(l.revenue)}</span>}</div>
-                  <div className="mt-1 h-1.5 rounded bg-muted"><div className="h-1.5 rounded bg-chart-2" style={{ width: `${(l.revenue / lineMax) * 100}%` }} /></div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted"><div className="h-2 rounded-full" style={{ width: `${(l.revenue / lineMax) * 100}%`, background: crmVar(LINE_TONE[l.line] ?? "slate") }} /></div>
                 </div>
               );
             })}
@@ -128,7 +136,7 @@ function FunnelPage() {
                 <TableBody>{d.products.map((p) => (
                   <TableRow key={p.id}><TableCell><Link to="/$companySlug/produto/$productId" params={{ companySlug: "gotannus", productId: p.id }} className="hover:text-primary">{p.name}</Link></TableCell>
                     <TableCell className="text-right tabular-nums">{p.orders}</TableCell><TableCell className="text-right tabular-nums">{brl(p.revenue)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{p.roas == null ? "orgânico" : p.roas.toFixed(2)}</TableCell></TableRow>))}</TableBody></Table>
+                    <TableCell className="text-right tabular-nums">{p.roas == null ? <span className="text-muted-foreground">orgânico</span> : <span className="rounded-md px-1.5 py-0.5 text-xs font-semibold" style={tintStyle(p.roas >= 2 ? "green" : p.roas >= 1.6 ? "slate" : "amber")}>{p.roas.toFixed(2).replace(".", ",")}x</span>}</TableCell></TableRow>))}</TableBody></Table>
             ) : <Empty title="Sem vendas pagas no período" />}
           </CardContent>
         </Card>
@@ -136,7 +144,7 @@ function FunnelPage() {
           <CardHeader><CardTitle className="text-base">Últimos eventos</CardTitle></CardHeader>
           <CardContent>
             {d.feed.length ? <ul className="space-y-2 text-sm">{d.feed.map((e) => (
-              <li key={e.id} className="flex justify-between gap-2"><div className="min-w-0"><div className="truncate">{e.name ?? "Contato"} · {e.title}</div><div className="text-xs text-muted-foreground">{e.source} · {ago(e.occurred_at)}</div></div>
+              <li key={e.id} className="flex items-start gap-3">{(() => { const m = eventMeta(e.type); const Icon = m.icon; return <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={tintStyle(m.tone)}><Icon className="h-4 w-4" /></span>; })()}<div className="min-w-0 flex-1"><div className="truncate">{e.name ?? "Contato"} · {e.title}</div><div className="text-xs text-muted-foreground">{e.source} · {ago(e.occurred_at)}</div></div>
                 {e.amount ? <span className="tabular-nums text-xs">{brl(Number(e.amount))}</span> : null}</li>))}</ul>
               : <Empty title="Sem eventos">Os eventos aparecem quando chegam vendas pelos webhooks ou após sincronizar o histórico.</Empty>}
           </CardContent>

@@ -52,6 +52,21 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-business-profit: var(--business-profit);
+  --color-crm-deep: var(--crm-deep);
+  --color-crm-brand: var(--crm-brand);
+  --color-crm-blue: var(--crm-blue);
+  --color-crm-orange: var(--crm-orange);
+  --color-crm-green: var(--crm-green);
+  --color-crm-red: var(--crm-red);
+  --color-crm-amber: var(--crm-amber);
+  --color-crm-violet: var(--crm-violet);
+  --color-crm-pink: var(--crm-pink);
+  --color-crm-teal: var(--crm-teal);
+  --color-crm-slate: var(--crm-slate);
+  --color-crm-side-fg: var(--crm-side-fg);
+  --color-crm-side-muted: var(--crm-side-muted);
+  --color-crm-side-active: var(--crm-side-active);
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -92,6 +107,21 @@
   --business-referral: oklch(0.61 0.15 325);
   --business-youtube: oklch(0.59 0.2 25);
   --business-other: oklch(0.58 0.025 250);
+  /* CRM palette: deep field for the sidebar, brand blue for actions, one color per role. */
+  --crm-deep: oklch(0.233 0.072 263.7);
+  --crm-brand: oklch(0.546 0.215 262.9);
+  --crm-blue: oklch(0.575 0.163 255.5);
+  --crm-orange: oklch(0.671 0.175 40.6);
+  --crm-green: oklch(0.527 0.137 150.1);
+  --crm-red: oklch(0.577 0.215 27.3);
+  --crm-amber: oklch(0.555 0.146 49);
+  --crm-violet: oklch(0.541 0.247 293);
+  --crm-pink: oklch(0.592 0.218 0.6);
+  --crm-teal: oklch(0.511 0.086 186.4);
+  --crm-slate: oklch(0.554 0.041 257.4);
+  --crm-side-fg: oklch(0.847 0.033 266.1);
+  --crm-side-muted: oklch(0.643 0.056 265.6);
+  --crm-side-active: oklch(0.759 0.124 258.4);
   --sidebar: oklch(0.984 0.003 247.858);
   --sidebar-foreground: oklch(0.129 0.042 264.695);
   --sidebar-primary: oklch(0.208 0.042 265.755);
@@ -131,6 +161,20 @@
   --business-referral: oklch(0.74 0.15 325);
   --business-youtube: oklch(0.73 0.17 25);
   --business-other: oklch(0.74 0.025 250);
+  --crm-deep: oklch(0.207 0.061 268.2);
+  --crm-brand: oklch(0.623 0.188 259.8);
+  --crm-blue: oklch(0.622 0.161 255.1);
+  --crm-orange: oklch(0.705 0.159 41.4);
+  --crm-green: oklch(0.8 0.182 151.7);
+  --crm-red: oklch(0.711 0.166 22.2);
+  --crm-amber: oklch(0.837 0.164 84.4);
+  --crm-violet: oklch(0.709 0.159 293.5);
+  --crm-pink: oklch(0.725 0.175 349.8);
+  --crm-teal: oklch(0.785 0.133 181.9);
+  --crm-slate: oklch(0.711 0.035 256.8);
+  --crm-side-fg: oklch(0.847 0.033 266.1);
+  --crm-side-muted: oklch(0.643 0.056 265.6);
+  --crm-side-active: oklch(0.759 0.124 258.4);
   --sidebar: oklch(0.208 0.042 265.755);
   --sidebar-foreground: oklch(0.984 0.003 247.858);
   --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -139,6 +183,13 @@
   --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.551 0.027 264.364);
+}
+
+/* CRM screens use the brand blue as primary (buttons, links, rings, default badges). */
+.crm-theme {
+  --primary: var(--crm-brand);
+  --primary-foreground: oklch(1 0 0);
+  --ring: var(--crm-brand);
 }
 
 @layer base {

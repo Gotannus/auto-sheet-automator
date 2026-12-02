@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { MessageCircle, Info } from "lucide-react";
+import { MessageCircle, Info, Clock, XCircle, CheckCircle2, Percent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -38,10 +38,10 @@ function RecoveryPage() {
       </PageHeader>
       <Alert><Info className="h-4 w-4" /><AlertDescription>O envio automático por WhatsApp entra depois, quando o provedor de WhatsApp for conectado. Por enquanto, use "Chamar no WhatsApp" para abrir a conversa com a mensagem pronta.</AlertDescription></Alert>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Pendente no período" value={brl(d.pending.value)} hint={`${d.pending.count} pedidos`} />
-        <Kpi label="Não pago em 6 meses" value={brl(d.unpaid6m.value)} hint={`${d.unpaid6m.count} pedidos perdidos`} tone="bad" />
-        <Kpi label="Recuperado" value={brl(d.recovered.value)} hint={`${d.recovered.count} pedidos no período`} tone="good" />
-        <Kpi label="Taxa de recuperação" value={d.rate == null ? "—" : `${(d.rate * 100).toFixed(0)}%`} hint="recuperados ÷ (recuperados + perdidos)" />
+        <Kpi label="Pendente no período" icon={<Clock />} color="amber" value={brl(d.pending.value)} hint={`${d.pending.count} pedidos`} />
+        <Kpi label="Não pago em 6 meses" icon={<XCircle />} color="red" value={brl(d.unpaid6m.value)} hint={`${d.unpaid6m.count} pedidos perdidos`} tone="bad" />
+        <Kpi label="Recuperado" icon={<CheckCircle2 />} color="green" value={brl(d.recovered.value)} hint={`${d.recovered.count} pedidos no período`} tone="good" />
+        <Kpi label="Taxa de recuperação" icon={<Percent />} color="blue" value={d.rate == null ? "—" : `${(d.rate * 100).toFixed(0)}%`} hint="recuperados ÷ (recuperados + perdidos)" />
       </div>
       {d.open.length === 0 ? <Empty title="Nenhuma recuperação em aberto">Pedidos com status Pendente chegam pelos webhooks da Celetus e da Hotmart e aparecem aqui por 7 dias.</Empty> : (
         <div className="rounded-lg border bg-card">

@@ -43,15 +43,21 @@ function AuthedLayout() {
   });
 
   const displayName = company?.name ?? slug ?? "Empresa";
+  const isCrm = pathname.includes("/crm/");
 
   return (
     <div className="min-h-screen flex bg-muted/30">
-      <aside className="w-60 border-r bg-card hidden md:flex flex-col">
-        <div className="p-4 border-b">
-          <div className="font-bold text-lg">Painel Celetus</div>
-          <div className="flex items-center gap-2 mt-2 px-2 py-1.5 rounded-md bg-muted">
-            <Building2 className="h-4 w-4 text-primary shrink-0" />
-            <div className="text-sm font-medium truncate flex-1">{displayName}</div>
+      <aside className="w-60 bg-crm-deep text-crm-side-fg hidden md:flex flex-col">
+        <div className="p-4 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-crm-brand font-display text-sm font-extrabold text-white">
+              {displayName.charAt(0).toUpperCase()}
+            </div>
+            <div className="font-display text-base font-bold text-white">Painel Celetus</div>
+          </div>
+          <div className="flex items-center gap-2 mt-3 px-2 py-1.5 rounded-md border border-white/10 bg-white/[0.07]">
+            <Building2 className="h-4 w-4 text-crm-side-active shrink-0" />
+            <div className="text-sm font-medium truncate flex-1 text-white">{displayName}</div>
           </div>
         </div>
         {slug ? (
@@ -64,7 +70,7 @@ function AuthedLayout() {
                 <NavItem to={companyPath(slug, "negocio")} icon={<Wallet className="h-4 w-4" />}>
                   Lucro do Negócio
                 </NavItem>
-                <div className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                <div className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-crm-side-muted">
                   CRM
                 </div>
                 <NavItem to={companyPath(slug, "crm/funil")} icon={<Filter className="h-4 w-4" />}>Funil</NavItem>
@@ -76,7 +82,7 @@ function AuthedLayout() {
                 <NavItem to={companyPath(slug, "crm/grupos")} icon={<MessagesSquare className="h-4 w-4" />}>Grupos WhatsApp</NavItem>
                 <NavItem to={companyPath(slug, "crm/agentes")} icon={<Bot className="h-4 w-4" />}>Agentes IA</NavItem>
                 <NavItem to={companyPath(slug, "crm/configuracoes")} icon={<SlidersHorizontal className="h-4 w-4" />}>Configurações do CRM</NavItem>
-                <div className="my-2 border-t" />
+                <div className="my-2 border-t border-white/10" />
               </>
             )}
             <NavItem
@@ -118,7 +124,7 @@ function AuthedLayout() {
           <div className="flex-1" />
         )}
       </aside>
-      <main className="flex-1 min-w-0">
+      <main className={isCrm ? "crm-theme flex-1 min-w-0 bg-background" : "flex-1 min-w-0"}>
         <Outlet />
       </main>
     </div>
@@ -137,7 +143,7 @@ function NavItem({
   return (
     <Link
       to={to}
-      className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-accent text-foreground/80 data-[status=active]:bg-accent data-[status=active]:text-foreground"
+      className="flex items-center gap-2 px-3 py-2 rounded-md text-crm-side-fg hover:bg-white/[0.06] hover:text-white data-[status=active]:bg-white/[0.11] data-[status=active]:text-white [&>svg]:text-crm-side-muted [&[data-status=active]>svg]:text-crm-side-active"
       activeProps={{ "data-status": "active" } as never}
     >
       {icon}

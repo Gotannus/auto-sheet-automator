@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { AlertTriangle, MessageCircle, Video } from "lucide-react";
+import { AlertTriangle, MessageCircle, Video, GraduationCap, Users, Wallet, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -56,10 +56,10 @@ function MentoriaPage() {
           </AlertDescription></Alert>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Aplicações em aberto" value={d.openCount} hint={d.oldest ? `mais antiga: ${fmtDate(d.oldest)}` : "status novo ou em análise"} />
-        <Kpi label="Mentorias ativas" value={d.activeCount} hint={`carteira de ${brl(d.portfolio)}`} />
-        <Kpi label="Ticket médio" value={brl(d.avgTicket)} hint="mentorias ativas" />
-        <Kpi label="Raio X vendidos no período" value={d.raioX.count} hint={`${brl(d.raioX.value)} · porta de entrada`} />
+        <Kpi label="Aplicações em aberto" icon={<GraduationCap />} color="violet" value={d.openCount} hint={d.oldest ? `mais antiga: ${fmtDate(d.oldest)}` : "status novo ou em análise"} />
+        <Kpi label="Mentorias ativas" icon={<Users />} color="teal" value={d.activeCount} hint={`carteira de ${brl(d.portfolio)}`} />
+        <Kpi label="Ticket médio" icon={<Wallet />} color="green" value={brl(d.avgTicket)} hint="mentorias ativas" />
+        <Kpi label="Raio X vendidos no período" icon={<Zap />} color="amber" value={d.raioX.count} hint={`${brl(d.raioX.value)} · porta de entrada`} />
       </div>
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">

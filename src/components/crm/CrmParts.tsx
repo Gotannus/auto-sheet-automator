@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { MessageCircle, Mail, Phone, Inbox } from "lucide-react";
+import {
+  MessageCircle, Mail, Phone, Inbox, ShoppingCart, Wallet, Undo2, Clock, XCircle, UserPlus,
+  MessagesSquare, GraduationCap, CalendarClock, ArrowRightLeft, StickyNote, type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -28,12 +30,36 @@ export const fmtPhone = (p: string | null) => {
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : `+${p}`;
 };
 
+export type CrmTone = "deep" | "brand" | "blue" | "orange" | "green" | "red" | "amber" | "violet" | "pink" | "teal" | "slate";
+export const crmVar = (t: CrmTone) => `var(--crm-${t})`;
+/** Tinted chip: icon and text in the color, over the same color at 13%. */
+export const tintStyle = (t: CrmTone): CSSProperties => ({ color: crmVar(t), backgroundColor: `color-mix(in oklab, ${crmVar(t)} 13%, transparent)` });
+export const STAGE_TONE: Record<Stage, CrmTone> = {
+  grupo: "slate", engajado: "blue", lead: "amber", low_ticket: "teal", raio_x: "orange",
+  aplicou: "violet", proposta: "pink", mentorado: "green", perdido: "red",
+};
+const AVATAR_TONES: CrmTone[] = ["blue", "teal", "amber", "violet", "pink", "green"];
+export const EVENT_META: Record<string, { icon: LucideIcon; tone: CrmTone }> = {
+  compra: { icon: ShoppingCart, tone: "green" },
+  pagamento_mentoria: { icon: Wallet, tone: "green" },
+  reembolso: { icon: Undo2, tone: "red" },
+  pix_pendente: { icon: Clock, tone: "amber" },
+  cancelamento: { icon: XCircle, tone: "slate" },
+  entrou_grupo: { icon: UserPlus, tone: "teal" },
+  mensagem_grupo: { icon: MessagesSquare, tone: "blue" },
+  aplicacao: { icon: GraduationCap, tone: "violet" },
+  sessao: { icon: CalendarClock, tone: "amber" },
+  etapa_alterada: { icon: ArrowRightLeft, tone: "slate" },
+  nota: { icon: StickyNote, tone: "slate" },
+};
+export const eventMeta = (type: string) => EVENT_META[type] ?? { icon: StickyNote, tone: "slate" as CrmTone };
+
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <div className="text-xs text-muted-foreground">Gotannus / CRM</div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+        <h1 className="font-display text-3xl font-extrabold tracking-tight">{title}</h1>
         {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
@@ -64,13 +90,16 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
   );
 }
 
-export function Kpi({ label, value, hint, icon, tone, children }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: "good" | "bad"; children?: ReactNode }) {
+export function Kpi({ label, value, hint, icon, tone, color = "brand", children }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: "good" | "bad"; color?: CrmTone; children?: ReactNode }) {
   return (
-    <Card>
-      <CardContent className="p-4 space-y-1">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">{label}{icon}</div>
-        <div className={`text-2xl font-semibold tabular-nums ${tone === "good" ? "text-business-profit" : tone === "bad" ? "text-destructive" : ""}`}>{value}</div>
-        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
+    <Card className="rounded-xl shadow-sm">
+      <CardContent className="p-4">
+        <div className="flex items-center gap-2.5 text-[13px] font-semibold text-foreground/80">
+          {icon && <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg [&>svg]:h-4 [&>svg]:w-4" style={tintStyle(color)}>{icon}</span>}
+          <span className="min-w-0">{label}</span>
+        </div>
+        <div className={`mt-3 font-display text-[28px] font-extrabold leading-tight tracking-tight tabular-nums ${tone === "good" ? "text-business-profit" : tone === "bad" ? "text-destructive" : ""}`}>{value}</div>
+        {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
         {children}
       </CardContent>
     </Card>
@@ -90,17 +119,22 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 export function Initials({ name, lg }: { name: string | null; lg?: boolean }) {
   const n = name?.trim() || "?";
   const ini = n.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-  const hue = [...n].reduce((a, c) => a + c.charCodeAt(0), 0) % 5;
+  const tone = AVATAR_TONES[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_TONES.length]!;
   return (
-    <div className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-primary-foreground ${lg ? "h-12 w-12 text-base" : "h-8 w-8 text-xs"}`} style={{ background: `var(--chart-${hue + 1})` }}>
+    <div className={`flex shrink-0 items-center justify-center rounded-full font-semibold ${lg ? "h-12 w-12 text-base" : "h-8 w-8 text-xs"}`} style={{ background: crmVar(tone), color: "var(--card)" }}>
       {ini}
     </div>
   );
 }
 
 export function StageBadge({ stage }: { stage: string }) {
-  const v = stage === "mentorado" ? "default" : stage === "perdido" ? "destructive" : "secondary";
-  return <Badge variant={v}>{STAGE_LABEL[stage as Stage] ?? stage}</Badge>;
+  const tone = STAGE_TONE[stage as Stage] ?? "slate";
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium" style={tintStyle(tone)}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {STAGE_LABEL[stage as Stage] ?? stage}
+    </span>
+  );
 }
 
 export const waLink = (phone: string | null, text?: string) =>
@@ -124,7 +158,7 @@ export function ContactSheet({ id, onClose }: { id: string | null; onClose: () =
   const wa = c ? waLink(c.phone) : null;
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="crm-theme w-full overflow-y-auto sm:max-w-xl">
         {!c ? (
           <div className="p-6 text-sm text-muted-foreground">{q.isError ? "Não foi possível carregar o contato." : "Carregando…"}</div>
         ) : (
@@ -208,14 +242,20 @@ function Prop({ k, v }: { k: string; v: ReactNode }) {
 export function Timeline({ events }: { events: { id: string; title: string; detail: string | null; occurred_at: string; source: string; amount: number | null; type: string }[] }) {
   if (!events.length) return <p className="text-sm text-muted-foreground">Sem eventos ainda.</p>;
   return (
-    <ol className="space-y-3 border-l pl-4">
-      {events.map((e) => (
-        <li key={e.id} className="relative text-sm">
-          <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-primary" />
-          <div>{e.title}{e.amount ? <span className="text-muted-foreground"> · {brl(Number(e.amount))}</span> : null}</div>
-          <div className="text-xs text-muted-foreground">{e.source} · {fmtDate(e.occurred_at)}{e.detail ? ` · ${e.detail}` : ""}</div>
-        </li>
-      ))}
+    <ol className="space-y-3">
+      {events.map((e) => {
+        const m = eventMeta(e.type);
+        const Icon = m.icon;
+        return (
+          <li key={e.id} className="flex gap-3 text-sm">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full" style={tintStyle(m.tone)}><Icon className="h-3.5 w-3.5" /></span>
+            <div className="min-w-0">
+              <div>{e.title}{e.amount ? <span className="text-muted-foreground"> · {brl(Number(e.amount))}</span> : null}</div>
+              <div className="text-xs text-muted-foreground">{e.source} · {fmtDate(e.occurred_at)}{e.detail ? ` · ${e.detail}` : ""}</div>
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }

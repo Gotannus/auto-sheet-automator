@@ -5,7 +5,7 @@ import { Sparkles, TrendingUp, MessagesSquare, Megaphone, Wallet } from "lucide-
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { getCrmAgents } from "@/lib/crm/crm2.functions";
-import { Empty, PageHeader } from "@/components/crm/CrmParts";
+import { Empty, PageHeader, crmVar } from "@/components/crm/CrmParts";
 
 const aQuery = () => queryOptions({ queryKey: ["crm", "agents"], queryFn: () => getCrmAgents() });
 export const Route = createFileRoute("/_authenticated/$companySlug/crm/agentes")({
@@ -23,11 +23,11 @@ export const Route = createFileRoute("/_authenticated/$companySlug/crm/agentes")
   component: AgentsPage,
 });
 const AGENTS = [
-  { id: "gestor", name: "Agente Gestor", when: "Todos os dias, 07:00", icon: Sparkles },
-  { id: "financeiro", name: "Agente Financeiro", when: "Todos os dias, 07:30", icon: Wallet },
-  { id: "growth", name: "Agente Growth", when: "Segundas, 08:00", icon: TrendingUp },
-  { id: "grupo", name: "Especialista em grupo", when: "Todos os dias, 22:00", icon: MessagesSquare },
-  { id: "marketing", name: "Marketing e monetização", when: "Quartas, 09:00", icon: Megaphone },
+  { id: "gestor", name: "Agente Gestor", when: "Todos os dias, 07:00", icon: Sparkles, tone: "brand" },
+  { id: "financeiro", name: "Agente Financeiro", when: "Todos os dias, 07:30", icon: Wallet, tone: "green" },
+  { id: "growth", name: "Agente Growth", when: "Segundas, 08:00", icon: TrendingUp, tone: "violet" },
+  { id: "grupo", name: "Especialista em grupo", when: "Todos os dias, 22:00", icon: MessagesSquare, tone: "teal" },
+  { id: "marketing", name: "Marketing e monetização", when: "Quartas, 09:00", icon: Megaphone, tone: "orange" },
 ] as const;
 const dt = (v: string) => new Date(v).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 function AgentsPage() {
@@ -45,7 +45,7 @@ function AgentsPage() {
           return (
             <Card key={a.id} className={last ? "cursor-pointer hover:border-primary/50" : ""} onClick={() => last && setSel(last.id)}>
               <CardHeader className="flex-row items-center gap-3 space-y-0">
-                <div className="flex h-9 w-9 items-center justify-center rounded-md bg-primary/10 text-primary"><Icon className="h-4 w-4" /></div>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: crmVar(a.tone), color: "var(--card)" }}><Icon className="h-5 w-5" /></div>
                 <div className="min-w-0 flex-1"><CardTitle className="text-sm">{a.name}</CardTitle><CardDescription className="text-xs">{a.when}</CardDescription></div>
                 <Badge variant={last ? "default" : "outline"}>{last ? dt(last.created_at) : "aguardando"}</Badge>
               </CardHeader>
