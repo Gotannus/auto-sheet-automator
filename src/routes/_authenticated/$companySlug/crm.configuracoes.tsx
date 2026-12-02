@@ -11,8 +11,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { BUSINESS_LINES, classifyProduct } from "@/lib/business/model";
-import { getCrmSettings, runCrmSyncPage, saveCrmTemplate, setProductLine } from "@/lib/crm/crm.functions";
+import { getCrmSettings, pruneCrmScope, runCrmSyncPage, saveCrmTemplate, setCrmProduct, setProductLine } from "@/lib/crm/crm.functions";
 import { PageHeader, fmtDate } from "@/components/crm/CrmParts";
 
 const settingsQuery = () => queryOptions({ queryKey: ["crm", "settings"], queryFn: () => getCrmSettings() });
@@ -58,6 +63,22 @@ function SettingsPage() {
   };
   const tplM = useMutation({ mutationFn: () => saveTpl({ data: { template: tpl } }), onSuccess: () => { toast.success("Modelo salvo"); qc.invalidateQueries({ queryKey: ["crm"] }); }, onError: (e) => toast.error(e instanceof Error ? e.message : "Erro") });
   const lineM = useMutation({ mutationFn: (v: { productId: string; line: (typeof BUSINESS_LINES)[number] }) => setLine({ data: v }), onSuccess: () => { toast.success("Linha atualizada"); qc.invalidateQueries({ queryKey: ["crm"] }); }, onError: (e) => toast.error(e instanceof Error ? e.message : "Erro") });
+  const setCrm = useServerFn(setCrmProduct), prune = useServerFn(pruneCrmScope);
+  const crmM = useMutation({
+    mutationFn: (v: { productId: string; include: boolean }) => setCrm({ data: v }),
+    onSuccess: (r, v) => {
+      if (v.include) toast.success("Produto no CRM. Clique em Sincronizar agora para trazer o histórico dele.");
+      else toast.success(`Produto fora do CRM${r.removed ? `: ${r.removed.contacts} contatos e ${r.removed.events} registros saíram` : ""}.`);
+      qc.invalidateQueries({ queryKey: ["crm"] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
+  const pruneM = useMutation({
+    mutationFn: () => prune(),
+    onSuccess: (r) => { toast.success(`Limpo: ${r.contacts} contatos, ${r.events} registros e ${r.recoveries} recuperações saíram do CRM.`); qc.invalidateQueries({ queryKey: ["crm"] }); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Erro"),
+  });
+  const offCount = data.products.filter((p) => !p.crm).length;
   return (
     <div className="space-y-6 p-6">
       <PageHeader title="Configurações do CRM" />
@@ -88,11 +109,23 @@ function SettingsPage() {
         <CardContent className="space-y-2"><Textarea rows={3} value={tpl} onChange={(e) => setTpl(e.target.value)} /><Button size="sm" disabled={tplM.isPending || !tpl.trim()} onClick={() => tplM.mutate()}>Salvar modelo</Button></CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="text-base">Linha de negócio por produto</CardTitle><CardDescription>Define quando a pessoa chega em Raio X ou Mentorado e a receita por linha. Produtos sem linha recebem uma automática ao sincronizar.</CardDescription></CardHeader>
-        <CardContent><Table>
-          <TableHeader><TableRow><TableHead>Produto</TableHead><TableHead className="w-56">Linha</TableHead></TableRow></TableHeader>
-          <TableBody>{data.products.map((p) => (
-            <TableRow key={p.id}><TableCell>{p.display_name || p.name}{!p.is_active && <span className="ml-2 text-xs text-muted-foreground">inativo</span>}</TableCell>
+        <CardHeader><CardTitle className="text-base">Produtos do CRM</CardTitle>
+          <CardDescription>Só os produtos ligados em "No CRM" viram contato, pipeline, campanha e recuperação. Os livros, moldes e clubes da editora ficam de fora; as vendas deles continuam no Hub (Lucro do negócio). A linha define quando a pessoa chega em Raio X ou Mentorado.</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          <AlertDialog>
+            <AlertDialogTrigger asChild><Button size="sm" variant="outline" disabled={pruneM.isPending || offCount === 0}>{pruneM.isPending ? "Limpando…" : "Tirar do CRM o que veio dos produtos desligados"}</Button></AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader><AlertDialogTitle>Limpar o CRM?</AlertDialogTitle>
+                <AlertDialogDescription>Saem do CRM os registros de compra e as recuperações dos {offCount} produtos desligados, e os contatos que só tinham isso. As vendas continuam guardadas no Hub. Se ligar um produto de novo, "Sincronizar agora" traz o histórico de volta.</AlertDialogDescription></AlertDialogHeader>
+              <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel><AlertDialogAction onClick={() => pruneM.mutate()}>Limpar</AlertDialogAction></AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+          <Table>
+          <TableHeader><TableRow><TableHead>Produto</TableHead><TableHead className="w-24 text-center">No CRM</TableHead><TableHead className="w-56">Linha</TableHead></TableRow></TableHeader>
+          <TableBody>{[...data.products].sort((a, b) => Number(b.crm) - Number(a.crm)).map((p) => (
+            <TableRow key={p.id} className={p.crm ? "" : "text-muted-foreground"}><TableCell>{p.display_name || p.name}{!p.is_active && <span className="ml-2 text-xs text-muted-foreground">inativo</span>}</TableCell>
+              <TableCell className="text-center"><Switch checked={p.crm} disabled={crmM.isPending} aria-label={`${p.display_name || p.name} no CRM`}
+                onCheckedChange={(v) => { if (v || confirm("Tirar este produto do CRM? Os registros dele saem do CRM (as vendas continuam no Hub).")) crmM.mutate({ productId: p.id, include: v }); }} /></TableCell>
               <TableCell><Select value={p.business_line ?? classifyProduct(p)} onValueChange={(v) => lineM.mutate({ productId: p.id, line: v as (typeof BUSINESS_LINES)[number] })}>
                 <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                 <SelectContent>{BUSINESS_LINES.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent></Select></TableCell></TableRow>))}</TableBody>

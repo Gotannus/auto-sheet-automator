@@ -2,7 +2,7 @@ import { createFileRoute, notFound, Link } from "@tanstack/react-router";
 import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Sparkles, ArrowUpRight, ArrowDownRight, DollarSign, Megaphone, TrendingUp, ShoppingCart, RotateCcw, GraduationCap } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { brl } from "@/lib/business/model";
@@ -30,6 +30,8 @@ export const Route = createFileRoute("/_authenticated/$companySlug/crm/funil")({
   notFoundComponent: () => <div className="p-6">CRM disponível somente na Gotannus.</div>,
 });
 const pct = (v: number | null) => (v == null || !isFinite(v) ? "—" : `${(v * 100).toFixed(0)}%`);
+// Uma cor só, clareando para escurecendo conforme a etapa avança (rampa azul validada).
+const FUNNEL_RAMP = ["#86b6ef", "#6da7ec", "#5598e7", "#3987e5", "#2a78d6", "#256abf", "#1c5cab", "#184f95"];
 function Delta({ cur, prev }: { cur: number; prev: number }) {
   if (!prev) return <span>sem período anterior</span>;
   const d = (cur - prev) / Math.abs(prev);
@@ -54,7 +56,7 @@ function FunnelPage() {
               {d.gestor && <Badge variant="outline" className="border-white/20 text-white/80">{new Date(d.gestor.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Badge>}
               <Link to="/$companySlug/crm/agentes" params={{ companySlug: "gotannus" }} className="ml-auto text-xs font-medium text-crm-side-active hover:underline">Ver relatório completo</Link></div>
             {d.gestor ? (<><div className="text-sm">{d.gestor.title}</div><ul className="mt-1 list-disc pl-5 text-sm text-white/70">{d.gestor.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></>)
-              : <p className="text-sm text-white/70">Os agentes passam a rodar na etapa 3. Aqui vai aparecer o resumo diário com alertas e próximas ações.</p>}</div>
+              : <p className="text-sm text-white/70">Ainda sem resumo. Em Agentes, clique em "Gerar relatório de hoje".</p>}</div>
         </CardContent>
       </Card>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -96,18 +98,22 @@ function FunnelPage() {
       </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="text-base">Funil de contatos</CardTitle></CardHeader>
-          <CardContent className="space-y-2">
-            {d.totalContacts === 0 ? <Empty title="Nenhum contato ainda">Os contatos são criados a partir das vendas da Celetus e da Hotmart. Rode "Sincronizar agora" em Configurações do CRM para importar o histórico.</Empty> :
-              d.funnel.map((f, i) => {
-                const prev = i > 0 ? d.funnel[i - 1]!.reached : null;
-                return (
-                  <div key={f.stage} className="text-sm">
-                    <div className="flex justify-between"><span>{STAGE_LABEL[f.stage]}</span><span className="tabular-nums">{f.count} <span className="text-muted-foreground">· chegaram {f.reached}{prev ? ` · ${pct(f.reached / prev)} da anterior` : ""}</span></span></div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted"><div className="h-2 rounded-full" style={{ width: `${(f.reached / Math.max(1, d.totalContacts)) * 100}%`, background: `color-mix(in oklab, var(--crm-blue) ${55 + i * 6}%, white)` }} /></div>
+          <CardHeader><CardTitle className="text-base">Funil de contatos</CardTitle>
+            <CardDescription>Quantas pessoas estão em cada etapa agora e quantas já passaram por ela. Só conta quem veio dos produtos da mentoria, do Mentoria Tannus e dos grupos.</CardDescription></CardHeader>
+          <CardContent className="space-y-2.5">
+            {d.totalContacts === 0 ? <Empty title="Nenhum contato ainda">Os contatos vêm das vendas dos produtos da mentoria, do Mentoria Tannus e dos grupos de WhatsApp.</Empty> :
+              d.funnel.map((f, i) => (
+                <div key={f.stage} className="text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span>{STAGE_LABEL[f.stage]}</span>
+                    <span className="tabular-nums"><span className="font-semibold">{f.count}</span> <span className="text-xs text-muted-foreground">agora · {f.reached} já passaram ({pct(f.reached / Math.max(1, d.totalContacts))})</span></span>
                   </div>
-                );
-              })}
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted"><div className="h-2 rounded-full" style={{ width: `${(f.reached / Math.max(1, d.totalContacts)) * 100}%`, background: FUNNEL_RAMP[Math.min(i, FUNNEL_RAMP.length - 1)] }} /></div>
+                </div>
+              ))}
+            {d.totalContacts > 0 && (d.funnel.find((f) => f.stage === "engajado")?.count ?? 0) === 0 && (
+              <p className="rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">Grupo e Engajado enchem quando os grupos de WhatsApp forem importados. Pedido sem pagamento = gerou Pix ou boleto e não pagou.</p>
+            )}
             {d.lost > 0 && <div className="text-xs text-muted-foreground">Perdidos (manual): {d.lost}</div>}
           </CardContent>
         </Card>

@@ -1202,6 +1202,7 @@ export type Database = {
       crm_settings: {
         Row: {
           company_id: string
+          crm_products: Json
           last_sync_at: string | null
           mentoria_last_counts: Json | null
           mentoria_last_received_at: string | null
@@ -1212,6 +1213,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           company_id: string
+          crm_products?: Json
           last_sync_at?: string | null
           mentoria_last_counts?: Json | null
           mentoria_last_received_at?: string | null
@@ -1221,6 +1223,7 @@ export type Database = {
         }
         Update: {
           company_id?: string
+          crm_products?: Json
           last_sync_at?: string | null
           mentoria_last_counts?: Json | null
           mentoria_last_received_at?: string | null

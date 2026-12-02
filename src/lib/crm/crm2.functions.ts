@@ -4,7 +4,9 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
 import { applicationChance, byEngagement, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
-import { crmPeriodSchema, crmRange, ctx, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
+import { crmPeriodSchema, crmRange, ctx, isOrder, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
+import { dateShift, saoPauloDate } from "@/lib/business/model";
+import { gestorReport } from "./gestor";
 import { parseIntake, safePageUrl, type BookingKind } from "./intake";
 
 const DAY = 86400000;
@@ -76,15 +78,15 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
         if (e && p && (p.line === "Raio X" || p.line === "Mentorias") && isPaid(s.status) && isPrincipal(s.kind)) paidEmails.add(e);
       }
     }
-    type Upcoming = { id: string; contactId: string | null; at: string; name: string | null; title: string; url: string | null; kind: BookingKind; phone: string | null; problem: string | null; salesPage: string | null; paid: boolean | null };
+    type Upcoming = { id: string; contactId: string | null; at: string; name: string | null; title: string; url: string | null; kind: BookingKind; phone: string | null; problem: string | null; salesPage: string | null; origin: string | null; paid: boolean | null };
     const upcoming: Upcoming[] = [
-      ...(sessions.data ?? []).filter((x) => notCancelled(x.status)).map((x): Upcoming => ({ id: `s:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: x.title || "Sessão de mentoria", url: null, kind: "mentoria", phone: null, problem: null, salesPage: null, paid: null })),
+      ...(sessions.data ?? []).filter((x) => notCancelled(x.status)).map((x): Upcoming => ({ id: `s:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: x.title || "Sessão de mentoria", url: null, kind: "mentoria", phone: null, problem: null, salesPage: null, origin: null, paid: null })),
       ...upBookings.map((x): Upcoming => {
         const rx = x.intake.kind === "raio_x";
         const e = normalizeEmail(x.email);
         return {
           id: `b:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: rx ? "Raio X" : "Call agendada", url: x.meeting_url,
-          kind: x.intake.kind, phone: x.intake.phone, problem: x.intake.text, salesPage: safePageUrl(x.intake.salesPage), paid: rx ? !!(e && paidEmails.has(e)) : null,
+          kind: x.intake.kind, phone: x.intake.phone, problem: x.intake.text, salesPage: safePageUrl(x.intake.salesPage), origin: x.intake.origin, paid: rx ? !!(e && paidEmails.has(e)) : null,
         };
       }),
     ].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 20);
@@ -186,6 +188,66 @@ export const getCrmAgents = createServerFn({ method: "GET" })
     const { client, company } = await ctx(context);
     const { data } = await client.from("crm_agent_reports").select("*").eq("company_id", company).order("created_at", { ascending: false }).limit(100);
     return { reports: (data ?? []).map((r) => ({ ...r, summary: (Array.isArray(r.summary) ? r.summary : []) as string[] })) };
+  });
+
+/** Agente Gestor sob demanda: monta o resumo do dia com os números do CRM e guarda. */
+export const generateGestorReport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { client, company } = await ctx(context);
+    const today = saoPauloDate();
+    const now = new Date();
+    const in7 = new Date(now.getTime() + 7 * DAY).toISOString();
+    const [products, sales14, monthSales, apps, ments, recs, newContacts, sessions, bookings] = await Promise.all([
+      loadProducts(client, company),
+      loadSales(client, company, dateShift(today, -14), today),
+      loadSales(client, company, `${today.slice(0, 8)}01`, today),
+      pages<{ status: string | null; external_created_at: string | null }>((o) => client.from("crm_mentoria_applications").select("status,external_created_at").eq("company_id", company).order("id").range(o, o + 999)),
+      pages<{ status: string | null }>((o) => client.from("crm_mentoria_mentorships").select("status").eq("company_id", company).order("id").range(o, o + 999)),
+      client.from("crm_recovery").select("amount").eq("company_id", company).eq("status", "aberto").limit(1000),
+      client.from("crm_contacts").select("id", { count: "exact", head: true }).eq("company_id", company).gte("first_contact_at", new Date(now.getTime() - 7 * DAY).toISOString()),
+      client.from("crm_mentoria_sessions").select("status").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
+      client.from("crm_mentoria_bookings").select("email,status,notes").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
+    ]);
+    const crm = <T extends { product_id: string }>(rows: T[]) => rows.filter((s) => products.get(s.product_id)?.crm);
+    const day = (s: { sale_date: string }) => saoPauloDate(new Date(s.sale_date));
+    const sum = (rows: typeof sales14) => ({ revenue: rows.reduce((a, s) => a + saleRevenue(s), 0), orders: rows.filter((s) => isOrder(s)).length });
+    const s14 = crm(sales14);
+    const last7 = s14.filter((s) => day(s) > dateShift(today, -7));
+    const prev7 = s14.filter((s) => day(s) <= dateShift(today, -7));
+    const byProduct = new Map<string, number>();
+    for (const s of last7) byProduct.set(s.product_id, (byProduct.get(s.product_id) ?? 0) + saleRevenue(s));
+    const top = [...byProduct.entries()].sort((a, b) => b[1] - a[1])[0];
+    const rxMonth = crm(monthSales).filter((s) => products.get(s.product_id)?.line === "Raio X" && isOrder(s));
+    const open = apps.filter((a) => isOpenApplication(a.status));
+    const oldest = open.map((a) => a.external_created_at).filter(Boolean).sort()[0] ?? null;
+    const notCancelled = (st: string | null) => !/cancel/i.test(st ?? "");
+    const upBookings = (bookings.data ?? []).filter((b) => notCancelled(b.status)).map((b) => ({ ...b, intake: parseIntake(b.notes) }));
+    const rx = upBookings.filter((b) => b.intake.kind === "raio_x");
+    let rxUnpaid = 0;
+    if (rx.length) {
+      const emails = [...new Set(rx.flatMap((b) => [b.email, normalizeEmail(b.email)]).filter(Boolean))] as string[];
+      const { data: paidRows } = await client.from("celetus_sales").select("product_id,status,kind,buyer_email").eq("user_id", company).in("buyer_email", emails);
+      const paid = new Set((paidRows ?? []).filter((s) => { const p = products.get(s.product_id); return p && (p.line === "Raio X" || p.line === "Mentorias") && isPaid(s.status) && isPrincipal(s.kind); }).map((s) => normalizeEmail(s.buyer_email)));
+      rxUnpaid = rx.filter((b) => !paid.has(normalizeEmail(b.email))).length;
+    }
+    const report = gestorReport({
+      today,
+      sales7: sum(last7), salesPrev7: sum(prev7), salesYesterday: sum(s14.filter((s) => day(s) === dateShift(today, -1))),
+      raioXMonth: { count: rxMonth.length, revenue: rxMonth.reduce((a, s) => a + saleRevenue(s), 0) },
+      openApps: { count: open.length, oldestDays: oldest ? Math.floor((now.getTime() - Date.parse(oldest)) / DAY) : null },
+      activeMentorships: ments.filter((m) => isActiveMentorship(m.status)).length,
+      openRecoveries: { count: recs.data?.length ?? 0, value: (recs.data ?? []).reduce((a, r) => a + Number(r.amount ?? 0), 0) },
+      newContacts7: newContacts.count ?? 0,
+      upcoming7: { calls: upBookings.length - rx.length, raioX: rx.length, raioXUnpaid: rxUnpaid, sessions: (sessions.data ?? []).filter((x) => notCancelled(x.status)).length },
+      topProduct: top ? { name: products.get(top[0])?.label ?? "Produto", revenue: top[1] } : null,
+    });
+    const { data: row, error } = await client.from("crm_agent_reports").insert({
+      company_id: company, agent: "gestor", title: report.title, summary: report.summary, body_markdown: report.body,
+      period_start: dateShift(today, -6), period_end: today,
+    }).select("id").single();
+    if (error) throw new Error(error.message);
+    return { id: row.id };
   });
 
 // ---------------------------------------------------------------- Token

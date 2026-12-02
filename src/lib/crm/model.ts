@@ -17,7 +17,7 @@ export const ALL_STAGES: Stage[] = [...STAGES, "perdido"];
 export const STAGE_LABEL: Record<Stage, string> = {
   grupo: "Grupo",
   engajado: "Engajado",
-  lead: "Checkout sem pagamento",
+  lead: "Pedido sem pagamento",
   low_ticket: "Low ticket",
   raio_x: "Raio X",
   aplicou: "Aplicou",
@@ -107,6 +107,24 @@ export function scoreContact(c: { purchases: number; ltv: number; lastActivity: 
   s += Math.max(0, stageRank(c.stage)) * 3;
   if (c.applied) s += 12;
   return Math.max(0, Math.min(100, Math.round(s)));
+}
+
+/**
+ * Products that feed the CRM. Only the mentoria business counts: by default the
+ * lines below; crm_settings.crm_products overrides per product ({ id: true|false }).
+ * Editora products (books, molds, clubs) stay out of contacts, pipeline and campaigns.
+ */
+export const CRM_DEFAULT_LINES: readonly string[] = ["Mentorias", "Raio X", "Imersões"];
+export type CrmProductRules = Record<string, boolean>;
+export function crmRules(v: unknown): CrmProductRules {
+  const out: CrmProductRules = {};
+  if (v && typeof v === "object" && !Array.isArray(v)) for (const [k, b] of Object.entries(v)) if (typeof b === "boolean") out[k] = b;
+  return out;
+}
+export function inCrm(productId: string | null | undefined, line: string | null | undefined, rules: CrmProductRules): boolean {
+  if (!productId) return false;
+  const r = rules[productId];
+  return typeof r === "boolean" ? r : CRM_DEFAULT_LINES.includes(line ?? "");
 }
 
 /** Business line inferred from the name (used only where it is empty). */

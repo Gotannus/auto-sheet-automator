@@ -3,9 +3,10 @@ import { parseIntake, safePageUrl } from "./intake";
 
 describe("intake do agendamento (formato do Mentoria)", () => {
   test("lê o Raio X das notas", () => {
-    expect(parseIntake("Tipo: Raio X\nWhatsApp: 11988887777\nPágina de vendas: exemplo.com\nProblema: CPA alto")).toEqual({
-      kind: "raio_x", phone: "11988887777", salesPage: "exemplo.com", text: "CPA alto",
+    expect(parseIntake("Tipo: Raio X\nWhatsApp: 11988887777\nPágina de vendas: exemplo.com\nOrigem: Instagram\nProblema: CPA alto")).toEqual({
+      kind: "raio_x", phone: "11988887777", salesPage: "exemplo.com", origin: "Instagram", text: "CPA alto",
     });
+    expect(parseIntake("Tipo: Raio X\nProblema: CPA alto").origin).toBeNull();
     expect(parseIntake("Quero falar de tráfego").kind).toBe("mentoria");
   });
 

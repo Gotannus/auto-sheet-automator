@@ -1,4 +1,4 @@
-// O que a pessoa preenche ao marcar (tipo da call, WhatsApp, página de vendas e
+// O que a pessoa preenche ao marcar (tipo da call, WhatsApp, página de vendas, origem e
 // problema ou recado) fica no campo `notes` do agendamento, em linhas com rótulo.
 // Assim o calendário, o botão de WhatsApp e o Hub CRM leem tudo sem coluna nova.
 // Cópia de src/lib/booking-intake.ts do Mentoria (o formato vem de lá): mude os dois juntos.
@@ -9,9 +9,15 @@ export type BookingIntake = {
   kind: BookingKind;
   phone: string | null;
   salesPage: string | null;
+  /** De onde a pessoa veio (uma das ORIGINS), quando ela respondeu. */
+  origin: string | null;
   /** Problema (Raio X) ou recado (mentoria). */
   text: string | null;
 };
+
+/** Opções de "Como você chegou até o Rodrigo?" na página do Raio X. */
+export const ORIGINS = ["Grupo gratuito", "YouTube", "Instagram", "Indicação", "Outro"] as const;
+export type Origin = (typeof ORIGINS)[number];
 
 /** Texto que vai no convite e na confirmação no lugar do link do Zoom. */
 export const ZOOM_LINK_NOTE = "O link do Zoom chega no seu WhatsApp na hora da call.";
@@ -24,6 +30,7 @@ export function intakeNotes(i: {
   kind: BookingKind;
   phone?: string | null;
   salesPage?: string | null;
+  origin?: string | null;
   text?: string | null;
 }): string | null {
   const lines: string[] = [];
@@ -32,6 +39,8 @@ export function intakeNotes(i: {
   if (phone) lines.push(`WhatsApp: ${phone}`);
   const page = i.salesPage?.trim().replace(/\s+/g, "");
   if (page) lines.push(`Página de vendas: ${page}`);
+  const origin = i.origin?.trim();
+  if (origin) lines.push(`Origem: ${origin}`);
   const text = i.text?.trim();
   if (text) lines.push(`${i.kind === "raio_x" ? "Problema" : "Recado"}: ${text}`);
   return lines.length ? lines.join("\n") : null;
@@ -41,7 +50,7 @@ export function intakeNotes(i: {
 const TRAILING_ZOOM = /\n*\s*Zoom:\s*(https?:\/\/\S+)\s*$/i;
 
 export function parseIntake(notes: string | null | undefined): BookingIntake {
-  const out: BookingIntake = { kind: "mentoria", phone: null, salesPage: null, text: null };
+  const out: BookingIntake = { kind: "mentoria", phone: null, salesPage: null, origin: null, text: null };
   if (!notes) return out;
   const lines = notes.replace(TRAILING_ZOOM, "").split(/\r?\n/);
   let i = 0;
@@ -59,6 +68,11 @@ export function parseIntake(notes: string | null | undefined): BookingIntake {
     const page = l.match(/^p[áa]gina de vendas:\s*(.+)$/i);
     if (page) {
       out.salesPage = page[1].trim();
+      continue;
+    }
+    const origin = l.match(/^origem:\s*(.+)$/i);
+    if (origin) {
+      out.origin = origin[1].trim();
       continue;
     }
     break;

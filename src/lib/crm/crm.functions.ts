@@ -6,8 +6,8 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyId } from "@/lib/celetus/companies-resolve";
 import { hasIndicationMarker, isIndicationText, isPrincipal, isPaid } from "@/lib/celetus/normalize";
 import { BUSINESS_LINES, classifyProduct, dateShift, saoPauloDate } from "@/lib/business/model";
-import { ALL_STAGES, STAGES, isOpenApplication, contactKey, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
-import { expireRecoveries, syncPage } from "./sync";
+import { ALL_STAGES, STAGES, isOpenApplication, contactKey, crmRules, inCrm, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
+import { expireRecoveries, pruneCrmProducts, syncPage } from "./sync";
 
 type Client = SupabaseClient<Database>;
 async function gotannus(client: Client, userId: string) {
@@ -76,10 +76,20 @@ async function loadInvest(client: Client, company: string, start: string, end: s
   const tax = (d: string) => Number((taxes.data ?? []).find((t) => t.year === +d.slice(0, 4) && t.month === +d.slice(5, 7))?.investment_tax_rate ?? 0.1215);
   return rows.filter((r) => r.invest_manual != null).map((r) => ({ ...r, amount: Number(r.invest_manual) * (1 + tax(r.date)) }));
 }
+/** Products with their line and whether they feed the CRM (crm). */
 export async function loadProducts(client: Client, company: string) {
-  const { data } = await client.from("products").select("id,name,display_name,business_line,src").eq("user_id", company);
-  return new Map((data ?? []).map((p) => [p.id, { ...p, label: p.display_name || p.name, line: classifyProduct(p) }]));
+  const [{ data }, { data: s }] = await Promise.all([
+    client.from("products").select("id,name,display_name,business_line,src").eq("user_id", company),
+    client.from("crm_settings").select("crm_products").eq("company_id", company).maybeSingle(),
+  ]);
+  const rules = crmRules(s?.crm_products);
+  return new Map((data ?? []).map((p) => {
+    const line = classifyProduct(p);
+    return [p.id, { ...p, label: p.display_name || p.name, line, crm: inCrm(p.id, line, rules) }];
+  }));
 }
+type Products = Awaited<ReturnType<typeof loadProducts>>;
+const crmOnly = <T extends { product_id: string }>(rows: T[], products: Products) => rows.filter((r) => products.get(r.product_id)?.crm);
 
 function summarize(sales: Sale[]) {
   let revenue = 0, orders = 0, pendingValue = 0;
@@ -115,7 +125,7 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { client, company } = await ctx(context);
     const r = crmRange(data);
-    const [sales, prevSales, invest, prevInvest, products, stages, feed] = await Promise.all([
+    const [allSales, allPrevSales, allInvest, allPrevInvest, products, stages, feed] = await Promise.all([
       loadSales(client, company, r.start, r.end), loadSales(client, company, r.prevStart, r.prevEnd),
       loadInvest(client, company, r.start, r.end), loadInvest(client, company, r.prevStart, r.prevEnd),
       loadProducts(client, company),
@@ -127,6 +137,9 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
       client.from("crm_mentoria_applications").select("status").eq("company_id", company).limit(5000),
     ]);
     const openApps = (apps.data ?? []).filter((a) => isOpenApplication(a.status)).length;
+    // Só os produtos da mentoria (Configurações do CRM > Produtos do CRM).
+    const sales = crmOnly(allSales, products), prevSales = crmOnly(allPrevSales, products);
+    const invest = crmOnly(allInvest, products), prevInvest = crmOnly(allPrevInvest, products);
     const cur = summarize(sales), prev = summarize(prevSales);
     const investTotal = invest.reduce((s, i) => s + i.amount, 0);
     const prevInvestTotal = prevInvest.reduce((s, i) => s + i.amount, 0);
@@ -139,7 +152,7 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
     for (const c of stages) counts[c.stage] = (counts[c.stage] ?? 0) + 1;
     const reached = STAGES.map((s) => ({ stage: s, count: counts[s] ?? 0, reached: stages.filter((c) => stageRank(c.stage) >= stageRank(s)).length }));
     const table = productTable(sales, invest, products);
-    const lines = BUSINESS_LINES.map((line) => ({ line, revenue: table.filter((p) => p.line === line).reduce((s, p) => s + p.revenue, 0) }));
+    const lines = BUSINESS_LINES.map((line) => ({ line, revenue: table.filter((p) => p.line === line).reduce((s, p) => s + p.revenue, 0) })).filter((l) => l.revenue > 0);
     return {
       range: r,
       revenue: cur.revenue, prevRevenue: prev.revenue, invest: investTotal, prevInvest: prevInvestTotal,
@@ -254,7 +267,8 @@ export const getCrmCampaigns = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { client, company } = await ctx(context);
     const r = crmRange(data);
-    const [sales, invest, products] = await Promise.all([loadSales(client, company, r.start, r.end), loadInvest(client, company, r.start, r.end), loadProducts(client, company)]);
+    const [allSales, allInvest, products] = await Promise.all([loadSales(client, company, r.start, r.end), loadInvest(client, company, r.start, r.end), loadProducts(client, company)]);
+    const sales = crmOnly(allSales, products), invest = crmOnly(allInvest, products);
     const paid = sales.filter((s) => saleRevenue(s) > 0);
     const keys = new Set<string>();
     for (const s of paid) { const k = contactKey(normalizePhone(s.buyer_phone), normalizeEmail(s.buyer_email)); if (k) keys.add(k); }
@@ -290,8 +304,10 @@ export const getCrmSettings = createServerFn({ method: "GET" })
       client.from("crm_settings").select("*").eq("company_id", company).maybeSingle(),
       client.from("products").select("id,name,display_name,business_line,is_active").eq("user_id", company).order("name"),
     ]);
+    const rules = crmRules(s.data?.crm_products);
     return {
-      template: s.data?.recovery_template ?? DEFAULT_TEMPLATE, lastSync: s.data?.last_sync_at ?? null, products: p.data ?? [],
+      template: s.data?.recovery_template ?? DEFAULT_TEMPLATE, lastSync: s.data?.last_sync_at ?? null,
+      products: (p.data ?? []).map((x) => ({ ...x, crm: inCrm(x.id, classifyProduct(x), rules) })),
       mentoriaToken: s.data?.mentoria_token ?? null, mentoriaLastAt: s.data?.mentoria_last_received_at ?? null,
       mentoriaLastCounts: (s.data?.mentoria_last_counts ?? null) as Record<string, number> | null,
     };
@@ -316,6 +332,34 @@ export const setProductLine = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     await client.from("crm_events").update({ business_line: data.line }).eq("company_id", company).eq("product_id", data.productId);
     return { ok: true };
+  });
+
+/**
+ * Liga ou desliga um produto no CRM. Ao desligar, os eventos e recuperações dele
+ * saem do CRM e somem os contatos que ficaram sem nada (as vendas continuam no Hub).
+ * Ao ligar, o histórico entra com "Sincronizar agora".
+ */
+export const setCrmProduct = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ productId: z.string().uuid(), include: z.boolean() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const { client, company } = await ctx(context);
+    const { data: s } = await client.from("crm_settings").select("crm_products").eq("company_id", company).maybeSingle();
+    const rules = { ...crmRules(s?.crm_products), [data.productId]: data.include };
+    const { error } = await client.from("crm_settings").upsert({ company_id: company, crm_products: rules }, { onConflict: "company_id" });
+    if (error) throw new Error(error.message);
+    const removed = data.include ? null : await pruneCrmProducts(client, company, [data.productId]);
+    return { ok: true, removed };
+  });
+
+/** Tira do CRM tudo o que veio de produtos fora do CRM (limpeza geral). */
+export const pruneCrmScope = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { client, company } = await ctx(context);
+    const products = await loadProducts(client, company);
+    const out = [...products.values()].filter((p) => !p.crm).map((p) => p.id);
+    return pruneCrmProducts(client, company, out);
   });
 
 export const runCrmSyncPage = createServerFn({ method: "POST" })

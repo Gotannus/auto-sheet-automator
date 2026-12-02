@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { queryOptions, useSuspenseQuery } from "@tanstack/react-query";
-import { Sparkles, TrendingUp, MessagesSquare, Megaphone, Wallet } from "lucide-react";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { Sparkles, TrendingUp, MessagesSquare, Megaphone, Wallet, Play } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { getCrmAgents } from "@/lib/crm/crm2.functions";
+import { Button } from "@/components/ui/button";
+import { generateGestorReport, getCrmAgents } from "@/lib/crm/crm2.functions";
 import { Empty, PageHeader, crmVar } from "@/components/crm/CrmParts";
 
 const aQuery = () => queryOptions({ queryKey: ["crm", "agents"], queryFn: () => getCrmAgents() });
@@ -34,10 +37,19 @@ function AgentsPage() {
   const { data } = useSuspenseQuery(aQuery());
   const [sel, setSel] = useState<string | null>(data.reports[0]?.id ?? null);
   const report = data.reports.find((r) => r.id === sel);
+  const qc = useQueryClient();
+  const gen = useServerFn(generateGestorReport);
+  const genM = useMutation({
+    mutationFn: () => gen(),
+    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: ["crm", "agents"] }); setSel(r.id); toast.success("Relatório do dia pronto"); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Não consegui gerar o relatório"),
+  });
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Agentes de IA" subtitle="Cada agente lê os dados do CRM no seu horário, escreve um relatório e sugere ações." />
-      {data.reports.length === 0 && <Empty title="Nenhum relatório ainda">Os agentes passam a rodar na etapa 3. Os cards abaixo mostram o horário de cada um.</Empty>}
+      <PageHeader title="Agentes de IA" subtitle="Cada agente lê os dados do CRM, escreve um relatório e sugere ações.">
+        <Button onClick={() => genM.mutate()} disabled={genM.isPending}><Play className="h-4 w-4" />{genM.isPending ? "Gerando…" : "Gerar relatório de hoje"}</Button>
+      </PageHeader>
+      {data.reports.length === 0 && <Empty title="Nenhum relatório ainda">Clique em "Gerar relatório de hoje" para o Agente Gestor resumir as vendas, a agenda e o que fazer hoje. Os outros agentes entram na próxima etapa.</Empty>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {AGENTS.map((a) => {
           const last = data.reports.find((r) => r.agent === a.id);

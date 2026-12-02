@@ -101,7 +101,10 @@ function MentoriaPage() {
                   </div>
                 </div>
                 {u.problem && <p className="line-clamp-3 whitespace-pre-line text-xs text-muted-foreground">{u.problem}</p>}
-                {u.salesPage && <a href={u.salesPage} target="_blank" rel="noreferrer" className="text-xs text-primary underline-offset-2 hover:underline">Página de vendas</a>}
+                {(u.salesPage || u.origin) && <div className="flex flex-wrap items-center gap-x-3 text-xs">
+                  {u.salesPage && <a href={u.salesPage} target="_blank" rel="noreferrer" className="text-primary underline-offset-2 hover:underline">Página de vendas</a>}
+                  {u.origin && <span className="text-muted-foreground">Veio de: {u.origin}</span>}
+                </div>}
               </li>))}</ul>)}</CardContent>
         </Card>
       </div>

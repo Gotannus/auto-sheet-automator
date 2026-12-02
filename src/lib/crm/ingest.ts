@@ -46,7 +46,8 @@ export async function ingestMentoria(client: Client, companyId: string, p: Mento
   const who = (name: string | null, email: string | null, phone: string | null): Candidate => ({ name, email: normalizeEmail(email), phone: normalizePhone(phone), origin: "Mentoria Tannus" });
   const cands = [
     ...B.applications.map((a) => who(a.name, a.email, a.phone)),
-    ...B.bookings.map((a) => who(a.name, a.email, parseIntake(a.notes).phone)),
+    // No Raio X a pessoa diz de onde veio; isso vira a origem do contato.
+    ...B.bookings.map((a) => { const i = parseIntake(a.notes); return { ...who(a.name, a.email, i.phone), origin: i.origin ?? "Mentoria Tannus" }; }),
     ...B.mentorships.map((a) => who(a.mentorado_name, a.mentorado_email, a.mentorado_phone)),
     ...B.sessions.map((a) => who(a.mentorado_name, a.mentorado_email, a.mentorado_phone)),
     ...B.payments.map((a) => who(a.mentorado_name, a.mentorado_email, a.mentorado_phone)),

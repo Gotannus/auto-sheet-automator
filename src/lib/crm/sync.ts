@@ -9,6 +9,8 @@ import {
   autoStage,
   contactKey,
   countsAsActivity,
+  crmRules,
+  inCrm,
   inferLine,
   isActiveMentorship,
   nextStage,
@@ -58,6 +60,8 @@ export async function fillBusinessLines(client: Client, companyId: string) {
 
 // ---------------------------------------------------------------- contacts
 export type Candidate = { phone: string | null; email: string | null; name: string | null; origin: string | null };
+// Origens que o sistema põe sozinho. A origem que a pessoa declara (Grupo gratuito, YouTube...) passa por cima delas.
+const AUTO_ORIGINS = new Set(["Celetus", "Hotmart", "Mentoria Tannus"]);
 type Slot = { id?: string; key: string; phone: string | null; email: string | null; name: string | null; origin: string | null; isNew: boolean; dirty: boolean };
 
 /**
@@ -94,6 +98,7 @@ export async function resolveContacts(client: Client, companyId: string, cands: 
       if (!s.phone && c.phone) { s.phone = c.phone; s.dirty = true; }
       if (!s.email && c.email) { s.email = c.email; s.dirty = true; }
       if (!s.name && c.name) { s.name = c.name; s.dirty = true; }
+      if (c.origin && !AUTO_ORIGINS.has(c.origin) && (!s.origin || AUTO_ORIGINS.has(s.origin))) { s.origin = c.origin; s.dirty = true; }
     }
     if (s.phone) byPhone.set(s.phone, s);
     if (s.email) byEmail.set(s.email, s);
@@ -111,7 +116,7 @@ export async function resolveContacts(client: Client, companyId: string, cands: 
   const dirty = [...slots].filter((s) => !s.isNew && s.dirty && s.id);
   for (const part of chunk(dirty, 500)) {
     const { error } = await client.from("crm_contacts")
-      .upsert(part.map((s) => ({ id: s.id!, company_id: companyId, contact_key: s.key, name: s.name, email: s.email, phone: s.phone })), { onConflict: "id" });
+      .upsert(part.map((s) => ({ id: s.id!, company_id: companyId, contact_key: s.key, name: s.name, email: s.email, phone: s.phone, origin: s.origin })), { onConflict: "id" });
     if (error) throw new Error(error.message);
   }
   return {
@@ -134,8 +139,20 @@ export async function syncSales(client: Client, companyId: string, rows: SaleRow
     .sort((a, b) => a.r.sale_date.localeCompare(b.r.sale_date));
   if (!usable.length) return counts;
 
-  const { data: products } = await client.from("products").select("id,name,display_name,business_line,src").eq("user_id", companyId);
-  const prod = new Map((products ?? []).map((p) => [p.id, { name: p.display_name || p.name, line: classifyProduct(p) }]));
+  const [{ data: products }, { data: settings }] = await Promise.all([
+    client.from("products").select("id,name,display_name,business_line,src").eq("user_id", companyId),
+    client.from("crm_settings").select("crm_products").eq("company_id", companyId).maybeSingle(),
+  ]);
+  const rules = crmRules(settings?.crm_products);
+  const prod = new Map((products ?? []).map((p) => {
+    const line = classifyProduct(p);
+    return [p.id, { name: p.display_name || p.name, line, crm: inCrm(p.id, line, rules) }];
+  }));
+  // Só vendas dos produtos da mentoria viram contato, evento e recuperação.
+  const scoped = usable.filter((x) => prod.get(x.r.product_id)?.crm);
+  usable.length = 0;
+  usable.push(...scoped);
+  if (!usable.length) return counts;
 
   const res = await resolveContacts(client, companyId, usable.map((x) => ({
     phone: x.phone, email: x.email, name: x.r.buyer_name, origin: x.r.utm_source || (x.r.hm ? "Hotmart" : "Celetus"),
@@ -254,6 +271,62 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
     for (const r of await Promise.all(ops)) if (r.error) throw new Error(r.error.message);
   }
   return n;
+}
+
+/**
+ * Removes from the CRM what came from these products (sale events and recoveries),
+ * deletes contacts left with nothing (no events, no Mentoria record, no WhatsApp group)
+ * and recomputes the rest. Sales stay in celetus_sales.
+ */
+export async function pruneCrmProducts(client: Client, companyId: string, productIds: string[]) {
+  const out = { events: 0, recoveries: 0, contacts: 0 };
+  if (!productIds.length) return out;
+  const affected = new Set<string>();
+  for (const part of chunk(productIds, 100)) {
+    const evs = await all<{ id: string; contact_id: string }>((o) => client.from("crm_events").select("id,contact_id")
+      .eq("company_id", companyId).in("product_id", part).in("source", ["celetus", "hotmart"]).order("id").range(o, o + 999));
+    for (const e of evs) affected.add(e.contact_id);
+    for (const ids of chunk(evs.map((e) => e.id), 200)) {
+      const { error } = await client.from("crm_events").delete().eq("company_id", companyId).in("id", ids);
+      if (error) throw new Error(error.message);
+      out.events += ids.length;
+    }
+    const { data: recs, error } = await client.from("crm_recovery").delete().eq("company_id", companyId).in("product_id", part).select("contact_id");
+    if (error) throw new Error(error.message);
+    for (const r of recs ?? []) affected.add(r.contact_id);
+    out.recoveries += recs?.length ?? 0;
+  }
+  const ids = [...affected];
+  const orphans: string[] = [];
+  for (const part of chunk(ids, 150)) {
+    const [ev, apps, books, ments, sess, pays, members] = await Promise.all([
+      client.from("crm_events").select("contact_id").eq("company_id", companyId).in("contact_id", part).neq("type", "etapa_alterada"),
+      client.from("crm_mentoria_applications").select("contact_id").eq("company_id", companyId).in("contact_id", part),
+      client.from("crm_mentoria_bookings").select("contact_id").eq("company_id", companyId).in("contact_id", part),
+      client.from("crm_mentoria_mentorships").select("contact_id").eq("company_id", companyId).in("contact_id", part),
+      client.from("crm_mentoria_sessions").select("contact_id").eq("company_id", companyId).in("contact_id", part),
+      client.from("crm_mentoria_payments").select("contact_id").eq("company_id", companyId).in("contact_id", part),
+      client.from("crm_group_members").select("contact_id").eq("company_id", companyId).in("contact_id", part),
+    ]);
+    const keep = new Set<string>();
+    for (const r of [ev, apps, books, ments, sess, pays, members]) {
+      if (r.error) throw new Error(r.error.message);
+      for (const x of (r.data ?? []) as { contact_id: string | null }[]) if (x.contact_id) keep.add(x.contact_id);
+    }
+    orphans.push(...part.filter((id) => !keep.has(id)));
+  }
+  for (const part of chunk(orphans, 200)) {
+    const { error } = await client.from("crm_contacts").delete().eq("company_id", companyId).in("id", part);
+    if (error) throw new Error(error.message);
+    out.contacts += part.length;
+  }
+  const left = ids.filter((id) => !orphans.includes(id));
+  if (left.length) {
+    // A etapa só sobe sozinha (nextStage); quem saiu de "Low ticket" por causa de livro volta a ser calculado do zero.
+    for (const part of chunk(left, 200)) await client.from("crm_contacts").update({ stage: "grupo" }).eq("company_id", companyId).in("id", part).not("stage", "in", "(proposta,perdido)");
+    await recomputeContacts(client, companyId, left);
+  }
+  return out;
 }
 
 /** Marks open recoveries older than 7 days as lost. */
