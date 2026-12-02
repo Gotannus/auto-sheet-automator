@@ -6,6 +6,8 @@ const base = {
   sales7: { revenue: 1000, orders: 10 },
   salesPrev7: { revenue: 2000, orders: 20 },
   salesYesterday: { revenue: 100, orders: 1 },
+  salesToday: { revenue: 497, orders: 1 },
+  agendaToday: ["10:00 Sessão · Ana", "14:00 Raio X · João"],
   raioXMonth: { count: 2, revenue: 994 },
   openApps: { count: 3, oldestDays: 5 },
   activeMentorships: 12,
@@ -23,6 +25,15 @@ describe("relatório do Agente Gestor", () => {
     expect(r.summary[2]).toContain("Responder 3 aplicações abertas");
     expect(r.body).toContain("Conferir o pagamento de 1 Raio X agendado");
     expect(r.body).toContain("caiu mais de 20%");
+    expect(r.summary[0]).toContain("Hoje até agora: R$");
+    expect(r.summary[0]).toContain("em 1 venda.");
+    expect(r.summary[1]).toContain("Agenda de hoje: 10:00 Sessão · Ana, 14:00 Raio X · João.");
+    expect(r.body).toContain("## Hoje");
+  });
+
+  test("dia sem agenda", () => {
+    const r = gestorReport({ ...base, agendaToday: [] });
+    expect(r.summary[1]).toContain("Agenda de hoje: nada marcado.");
   });
 
   test("sem pendências", () => {

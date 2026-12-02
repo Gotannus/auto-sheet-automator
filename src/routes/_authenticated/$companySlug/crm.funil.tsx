@@ -55,6 +55,10 @@ function FunnelPage() {
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2 font-medium">Resumo do dia · Agente Gestor
               {d.gestor && <Badge variant="outline" className="border-white/20 text-white/80">{new Date(d.gestor.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</Badge>}
               <Link to="/$companySlug/crm/agentes" params={{ companySlug: "gotannus" }} className="ml-auto text-xs font-medium text-crm-side-active hover:underline">Ver relatório completo</Link></div>
+            <div className="mt-2 mb-2 flex flex-wrap gap-x-5 gap-y-1 rounded-md bg-white/10 px-3 py-2 text-sm">
+              <span>Hoje até agora: <strong>{brl(d.today.revenue)}</strong> em {d.today.orders} {d.today.orders === 1 ? "venda" : "vendas"}</span>
+              <span className="min-w-0">Agenda de hoje: {d.today.agenda.length ? <>{d.today.agenda.slice(0, 6).join(" · ")}{d.today.agenda.length > 6 ? ` · +${d.today.agenda.length - 6}` : ""}</> : "nada marcado"}</span>
+            </div>
             {d.gestor ? (<><div className="text-sm">{d.gestor.title}</div><ul className="mt-1 list-disc pl-5 text-sm text-white/70">{d.gestor.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></>)
               : <p className="text-sm text-white/70">Ainda sem resumo. Em Agentes, clique em "Gerar relatório de hoje".</p>}</div>
         </CardContent>

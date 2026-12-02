@@ -7,6 +7,9 @@ export type GestorInput = {
   sales7: { revenue: number; orders: number };
   salesPrev7: { revenue: number; orders: number };
   salesYesterday: { revenue: number; orders: number };
+  salesToday: { revenue: number; orders: number };
+  /** Calls e sessões de hoje, já no formato "10:00 Sessão · Nome". */
+  agendaToday: string[];
   raioXMonth: { count: number; revenue: number };
   openApps: { count: number; oldestDays: number | null };
   activeMentorships: number;
@@ -31,12 +34,18 @@ export function gestorReport(i: GestorInput): { title: string; summary: string[]
   if (change !== null && change <= -20) actions.push("A receita da semana caiu mais de 20%: olhar as campanhas e o grupo gratuito.");
   if (!actions.length) actions.push("Nada urgente hoje: seguir com conteúdo e grupo.");
 
+  const vendas = (n: number) => (n === 1 ? "venda" : "vendas");
+  const agenda = i.agendaToday.length ? i.agendaToday.join(", ") : "nada marcado";
   const summary = [
-    `Últimos 7 dias: ${brl(i.sales7.revenue)} em ${i.sales7.orders} ${i.sales7.orders === 1 ? "venda" : "vendas"}${trend}.`,
-    `Próximos 7 dias: ${i.upcoming7.raioX} Raio X, ${i.upcoming7.calls} outras calls e ${i.upcoming7.sessions} sessões de mentoria.`,
+    `Hoje até agora: ${brl(i.salesToday.revenue)} em ${i.salesToday.orders} ${vendas(i.salesToday.orders)}. Últimos 7 dias: ${brl(i.sales7.revenue)} em ${i.sales7.orders} ${vendas(i.sales7.orders)}${trend}.`,
+    `Agenda de hoje: ${agenda}. Próximos 7 dias: ${i.upcoming7.raioX} Raio X, ${i.upcoming7.calls} outras calls e ${i.upcoming7.sessions} sessões.`,
     actions[0],
   ];
   const body = [
+    `## Hoje`,
+    `- Vendas até agora: ${brl(i.salesToday.revenue)} em ${i.salesToday.orders} ${vendas(i.salesToday.orders)}.`,
+    ...(i.agendaToday.length ? [`- Agenda:`, ...i.agendaToday.map((a) => `  - ${a}`)] : [`- Agenda: nada marcado.`]),
+    ``,
     `## Vendas (produtos da mentoria)`,
     `- Ontem: ${brl(i.salesYesterday.revenue)} em ${i.salesYesterday.orders} ${i.salesYesterday.orders === 1 ? "venda" : "vendas"}.`,
     `- Últimos 7 dias: ${brl(i.sales7.revenue)} em ${i.sales7.orders} vendas${trend}.`,

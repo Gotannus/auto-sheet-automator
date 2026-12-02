@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
 import { applicationChance, byEngagement, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
-import { crmPeriodSchema, crmRange, ctx, isOrder, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
+import { agendaLabel, crmPeriodSchema, crmRange, ctx, dayAgenda, isOrder, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
 import { dateShift, saoPauloDate } from "@/lib/business/model";
 import { gestorReport } from "./gestor";
 import { parseIntake, safePageUrl, type BookingKind } from "./intake";
@@ -214,7 +214,7 @@ export const generateGestorReport = createServerFn({ method: "POST" })
     const today = saoPauloDate();
     const now = new Date();
     const in7 = new Date(now.getTime() + 7 * DAY).toISOString();
-    const [products, sales14, monthSales, apps, ments, recs, newContacts, sessions, bookings, recent] = await Promise.all([
+    const [products, sales14, monthSales, apps, ments, recs, newContacts, sessions, bookings, recent, agendaToday] = await Promise.all([
       loadProducts(client, company),
       loadSales(client, company, dateShift(today, -14), today),
       loadSales(client, company, `${today.slice(0, 8)}01`, today),
@@ -225,6 +225,7 @@ export const generateGestorReport = createServerFn({ method: "POST" })
       client.from("crm_mentoria_sessions").select("status").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
       client.from("crm_mentoria_bookings").select("email,status,notes").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
       recentMentoriaContacts(client, company),
+      dayAgenda(client, company, today),
     ]);
     const crm = <T extends { product_id: string }>(rows: T[]) => rows.filter((s) => products.get(s.product_id)?.crm);
     const day = (s: { sale_date: string }) => saoPauloDate(new Date(s.sale_date));
@@ -251,6 +252,7 @@ export const generateGestorReport = createServerFn({ method: "POST" })
     const report = gestorReport({
       today,
       sales7: sum(last7), salesPrev7: sum(prev7), salesYesterday: sum(s14.filter((s) => day(s) === dateShift(today, -1))),
+      salesToday: sum(s14.filter((s) => day(s) === today)), agendaToday: agendaToday.map(agendaLabel),
       raioXMonth: { count: rxMonth.length, revenue: rxMonth.reduce((a, s) => a + saleRevenue(s), 0) },
       openApps: { count: open.length, oldestDays: oldest ? Math.floor((now.getTime() - Date.parse(oldest)) / DAY) : null },
       activeMentorships: ments.filter((m) => isActiveMentorship(m, recent, today)).length,

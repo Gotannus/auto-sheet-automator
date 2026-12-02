@@ -75,9 +75,9 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="inline-flex rounded-md border bg-card p-0.5">
-        {[7, 30, 90].map((d) => (
+        {[1, 7, 30, 90].map((d) => (
           <Button key={d} size="sm" variant={!custom && (value.days ?? 30) === d ? "secondary" : "ghost"} className="h-7" onClick={() => onChange({ days: d })}>
-            {d} dias
+            {d === 1 ? "Hoje" : `${d} dias`}
           </Button>
         ))}
       </div>

@@ -8,6 +8,7 @@ import { hasIndicationMarker, isIndicationText, isPrincipal, isPaid } from "@/li
 import { BUSINESS_LINES, classifyProduct, dateShift, saoPauloDate } from "@/lib/business/model";
 import { ALL_STAGES, STAGES, isOpenApplication, contactKey, crmRules, inCrm, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
 import { expireRecoveries, pruneCrmProducts, syncPage } from "./sync";
+import { parseIntake } from "./intake";
 
 type Client = SupabaseClient<Database>;
 async function gotannus(client: Client, userId: string) {
@@ -33,7 +34,7 @@ export async function pages<T>(f: (o: number) => PromiseLike<{ data: unknown; er
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const crmPeriodSchema = z.object({
-  days: z.coerce.number().int().refine((d) => [7, 30, 90].includes(d)).optional(),
+  days: z.coerce.number().int().refine((d) => [1, 7, 30, 90].includes(d)).optional(),
   start: day.optional(),
   end: day.optional(),
 });
@@ -47,6 +48,24 @@ export function crmRange(p: CrmPeriod, today = saoPauloDate()) {
 }
 export const iso = (d: string, endOfDay = false) => `${d}T${endOfDay ? "23:59:59" : "00:00:00"}-03:00`;
 const spDay = (ts: string) => saoPauloDate(new Date(ts));
+
+export type AgendaItem = { at: string; time: string; kind: "raio_x" | "call" | "sessao"; name: string | null };
+/** Calls e sessões do Mentoria Tannus no dia (São Paulo), em ordem de horário, sem as canceladas. */
+export async function dayAgenda(client: Client, company: string, date: string): Promise<AgendaItem[]> {
+  const [b, s] = await Promise.all([
+    client.from("crm_mentoria_bookings").select("name,scheduled_at,status,notes").eq("company_id", company).gte("scheduled_at", iso(date)).lte("scheduled_at", iso(date, true)).limit(200),
+    client.from("crm_mentoria_sessions").select("name,scheduled_at,status").eq("company_id", company).gte("scheduled_at", iso(date)).lte("scheduled_at", iso(date, true)).limit(200),
+  ]);
+  const ok = (st: string | null) => !/cancel/i.test(st ?? "");
+  const time = (at: string) => new Date(at).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  const items: AgendaItem[] = [
+    ...(b.data ?? []).filter((x) => x.scheduled_at && ok(x.status)).map((x) => ({ at: x.scheduled_at!, time: time(x.scheduled_at!), kind: parseIntake(x.notes).kind === "raio_x" ? "raio_x" as const : "call" as const, name: x.name })),
+    ...(s.data ?? []).filter((x) => x.scheduled_at && ok(x.status)).map((x) => ({ at: x.scheduled_at!, time: time(x.scheduled_at!), kind: "sessao" as const, name: x.name })),
+  ];
+  return items.sort((a, z2) => a.at.localeCompare(z2.at));
+}
+export const agendaLabel = (a: AgendaItem) =>
+  `${a.time} ${a.kind === "raio_x" ? "Raio X" : a.kind === "sessao" ? "Sessão" : "Call"}${a.name ? ` · ${a.name.trim().split(/\s+/)[0]}` : ""}`;
 
 type Sale = {
   product_id: string; sale_date: string; status: string; refunded_at: string | null; recipient: string | null;
@@ -132,10 +151,15 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
       pages<{ stage: string }>((o) => client.from("crm_contacts").select("stage").eq("company_id", company).order("id").range(o, o + 999)),
       client.from("crm_events").select("id,type,title,amount,source,occurred_at,crm_contacts(name)").eq("company_id", company).neq("type", "etapa_alterada").order("occurred_at", { ascending: false }).limit(12),
     ]);
-    const [gestor, apps] = await Promise.all([
+    const todayDate = saoPauloDate();
+    const [gestor, apps, todaySales, agenda] = await Promise.all([
       client.from("crm_agent_reports").select("id,title,summary,created_at").eq("company_id", company).eq("agent", "gestor").order("created_at", { ascending: false }).limit(1).maybeSingle(),
       client.from("crm_mentoria_applications").select("status").eq("company_id", company).limit(5000),
+      loadSales(client, company, todayDate, todayDate),
+      dayAgenda(client, company, todayDate),
     ]);
+    // "Hoje" no card do resumo: sempre o dia de hoje, qualquer que seja o período escolhido.
+    const todaySum = summarize(crmOnly(todaySales, products));
     const openApps = (apps.data ?? []).filter((a) => isOpenApplication(a.status)).length;
     // Só os produtos da mentoria (Configurações do CRM > Produtos do CRM).
     const sales = crmOnly(allSales, products), prevSales = crmOnly(allPrevSales, products);
@@ -158,6 +182,7 @@ export const getCrmFunnel = createServerFn({ method: "GET" })
       revenue: cur.revenue, prevRevenue: prev.revenue, invest: investTotal, prevInvest: prevInvestTotal,
       orders: cur.orders, pendingValue: cur.pendingValue, pendingCount: cur.pendingCount,
       daily, funnel: reached, lost: counts["perdido"] ?? 0, totalContacts: stages.length, lines,
+      today: { revenue: todaySum.revenue, orders: todaySum.orders, agenda: agenda.map(agendaLabel) },
       feed: (feed.data ?? []).map((e) => ({ ...e, name: (e.crm_contacts as { name: string | null } | null)?.name ?? null })),
       products: table.slice(0, 8),
       gestor: gestor.data ? { ...gestor.data, summary: (Array.isArray(gestor.data.summary) ? gestor.data.summary : []) as string[] } : null,
