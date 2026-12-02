@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement, isActiveMentorship, inCrm } from "./model";
+import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement, isActiveMentorship, inCrm, bookingWho, dropSessionsWithBooking } from "./model";
 
 describe("crm rules", () => {
   it("normalizes BR phones to 55 + digits", () => {
@@ -85,5 +85,20 @@ describe("produtos do CRM", () => {
     expect(inCrm("p1", "Infoprodutos", { p1: true })).toBe(true);
     expect(inCrm("p1", "Raio X", { p1: false })).toBe(false);
     expect(inCrm(null, "Mentorias", {})).toBe(false);
+  });
+});
+
+describe("agenda do Mentoria", () => {
+  it("booking feito à mão como 'Raio X com Fulano' vira Raio X com o nome certo", () => {
+    expect(bookingWho("Mentorado", "Raio X com Claudinho\n\nMeet: https://x", "mentoria")).toEqual({ kind: "raio_x", name: "Claudinho" });
+    expect(bookingWho("Ana Souza", "Raio X com Claudinho", "mentoria")).toEqual({ kind: "raio_x", name: "Ana Souza" });
+    expect(bookingWho("Ana", "Quero falar com o Rodrigo", "mentoria")).toEqual({ kind: "mentoria", name: "Ana" });
+    expect(bookingWho("Ana", "Tipo: Raio X\nProblema: CPA", "raio_x").kind).toBe("raio_x");
+  });
+
+  it("sessão no mesmo horário de um booking não conta duas vezes", () => {
+    const sessions = [{ scheduled_at: "2026-12-02 22:00:00+00" }, { scheduled_at: "2026-12-03T10:00:00Z" }];
+    const bookings = [{ scheduled_at: "2026-12-02T22:00:00.000Z" }];
+    expect(dropSessionsWithBooking(sessions, bookings)).toEqual([{ scheduled_at: "2026-12-03T10:00:00Z" }]);
   });
 });

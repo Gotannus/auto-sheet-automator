@@ -6,7 +6,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyId } from "@/lib/celetus/companies-resolve";
 import { hasIndicationMarker, isIndicationText, isPrincipal, isPaid } from "@/lib/celetus/normalize";
 import { BUSINESS_LINES, classifyProduct, dateShift, saoPauloDate } from "@/lib/business/model";
-import { ALL_STAGES, STAGES, isOpenApplication, contactKey, crmRules, inCrm, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
+import { ALL_STAGES, STAGES, bookingWho, dropSessionsWithBooking, isOpenApplication, contactKey, crmRules, inCrm, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
 import { expireRecoveries, pruneCrmProducts, syncPage } from "./sync";
 import { parseIntake } from "./intake";
 
@@ -58,9 +58,14 @@ export async function dayAgenda(client: Client, company: string, date: string): 
   ]);
   const ok = (st: string | null) => !/cancel/i.test(st ?? "");
   const time = (at: string) => new Date(at).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  const bookings = (b.data ?? []).filter((x) => x.scheduled_at && ok(x.status));
+  const sessions = dropSessionsWithBooking((s.data ?? []).filter((x) => x.scheduled_at && ok(x.status)), bookings);
   const items: AgendaItem[] = [
-    ...(b.data ?? []).filter((x) => x.scheduled_at && ok(x.status)).map((x) => ({ at: x.scheduled_at!, time: time(x.scheduled_at!), kind: parseIntake(x.notes).kind === "raio_x" ? "raio_x" as const : "call" as const, name: x.name })),
-    ...(s.data ?? []).filter((x) => x.scheduled_at && ok(x.status)).map((x) => ({ at: x.scheduled_at!, time: time(x.scheduled_at!), kind: "sessao" as const, name: x.name })),
+    ...bookings.map((x) => {
+      const w = bookingWho(x.name, x.notes, parseIntake(x.notes).kind);
+      return { at: x.scheduled_at!, time: time(x.scheduled_at!), kind: w.kind === "raio_x" ? "raio_x" as const : "call" as const, name: w.name };
+    }),
+    ...sessions.map((x) => ({ at: x.scheduled_at!, time: time(x.scheduled_at!), kind: "sessao" as const, name: x.name })),
   ];
   return items.sort((a, z2) => a.at.localeCompare(z2.at));
 }

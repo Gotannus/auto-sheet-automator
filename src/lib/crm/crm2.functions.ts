@@ -3,7 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
-import { applicationChance, byEngagement, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
+import { applicationChance, bookingWho, byEngagement, dropSessionsWithBooking, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
 import { agendaLabel, crmPeriodSchema, crmRange, ctx, dayAgenda, isOrder, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
 import { dateShift, saoPauloDate } from "@/lib/business/model";
 import { gestorReport } from "./gestor";
@@ -83,7 +83,11 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
     const portfolio = active.reduce((s, m) => s + Number(m.total_value ?? 0), 0);
     const notCancelled = (st: string | null) => !/cancel/i.test(st ?? "");
     // Raio X marcado pela página de obrigado: confere se a compra entrou (pelo e-mail).
-    const upBookings = (bookings.data ?? []).filter((x) => notCancelled(x.status)).map((x) => ({ ...x, intake: parseIntake(x.notes) }));
+    const upBookings = (bookings.data ?? []).filter((x) => notCancelled(x.status)).map((x) => {
+      const intake = parseIntake(x.notes);
+      const w = bookingWho(x.name, x.notes, intake.kind);
+      return { ...x, name: w.name, intake: { ...intake, kind: w.kind } };
+    });
     const rxEmails = [...new Set(upBookings.filter((b) => b.intake.kind === "raio_x").flatMap((b) => [b.email, normalizeEmail(b.email)]).filter(Boolean))] as string[];
     const paidEmails = new Set<string>();
     if (rxEmails.length) {
@@ -96,7 +100,7 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
     }
     type Upcoming = { id: string; contactId: string | null; at: string; name: string | null; title: string; url: string | null; kind: BookingKind; phone: string | null; problem: string | null; salesPage: string | null; origin: string | null; paid: boolean | null };
     const upcoming: Upcoming[] = [
-      ...(sessions.data ?? []).filter((x) => notCancelled(x.status)).map((x): Upcoming => ({ id: `s:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: x.title || "Sessão de mentoria", url: null, kind: "mentoria", phone: null, problem: null, salesPage: null, origin: null, paid: null })),
+      ...dropSessionsWithBooking((sessions.data ?? []).filter((x) => notCancelled(x.status)), upBookings).map((x): Upcoming => ({ id: `s:${x.id}`, contactId: x.contact_id, at: x.scheduled_at!, name: x.name, title: x.title || "Sessão de mentoria", url: null, kind: "mentoria", phone: null, problem: null, salesPage: null, origin: null, paid: null })),
       ...upBookings.map((x): Upcoming => {
         const rx = x.intake.kind === "raio_x";
         const e = normalizeEmail(x.email);
@@ -222,8 +226,8 @@ export const generateGestorReport = createServerFn({ method: "POST" })
       pages<{ status: string | null; end_date: string | null; contact_id: string | null }>((o) => client.from("crm_mentoria_mentorships").select("status,end_date,contact_id").eq("company_id", company).order("id").range(o, o + 999)),
       client.from("crm_recovery").select("amount").eq("company_id", company).eq("status", "aberto").limit(1000),
       client.from("crm_contacts").select("id", { count: "exact", head: true }).eq("company_id", company).gte("first_contact_at", new Date(now.getTime() - 7 * DAY).toISOString()),
-      client.from("crm_mentoria_sessions").select("status").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
-      client.from("crm_mentoria_bookings").select("email,status,notes").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
+      client.from("crm_mentoria_sessions").select("status,scheduled_at").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
+      client.from("crm_mentoria_bookings").select("name,email,status,notes,scheduled_at").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
       recentMentoriaContacts(client, company),
       dayAgenda(client, company, today),
     ]);
@@ -240,7 +244,10 @@ export const generateGestorReport = createServerFn({ method: "POST" })
     const open = apps.filter((a) => isOpenApplication(a.status));
     const oldest = open.map((a) => a.external_created_at).filter(Boolean).sort()[0] ?? null;
     const notCancelled = (st: string | null) => !/cancel/i.test(st ?? "");
-    const upBookings = (bookings.data ?? []).filter((b) => notCancelled(b.status)).map((b) => ({ ...b, intake: parseIntake(b.notes) }));
+    const upBookings = (bookings.data ?? []).filter((b) => notCancelled(b.status)).map((b) => {
+      const intake = parseIntake(b.notes);
+      return { ...b, intake: { ...intake, kind: bookingWho(b.name, b.notes, intake.kind).kind } };
+    });
     const rx = upBookings.filter((b) => b.intake.kind === "raio_x");
     let rxUnpaid = 0;
     if (rx.length) {
@@ -258,7 +265,7 @@ export const generateGestorReport = createServerFn({ method: "POST" })
       activeMentorships: ments.filter((m) => isActiveMentorship(m, recent, today)).length,
       openRecoveries: { count: recs.data?.length ?? 0, value: (recs.data ?? []).reduce((a, r) => a + Number(r.amount ?? 0), 0) },
       newContacts7: newContacts.count ?? 0,
-      upcoming7: { calls: upBookings.length - rx.length, raioX: rx.length, raioXUnpaid: rxUnpaid, sessions: (sessions.data ?? []).filter((x) => notCancelled(x.status)).length },
+      upcoming7: { calls: upBookings.length - rx.length, raioX: rx.length, raioXUnpaid: rxUnpaid, sessions: dropSessionsWithBooking((sessions.data ?? []).filter((x) => notCancelled(x.status)), upBookings).length },
       topProduct: top ? { name: products.get(top[0])?.label ?? "Produto", revenue: top[1] } : null,
     });
     const { data: row, error } = await client.from("crm_agent_reports").insert({

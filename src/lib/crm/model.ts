@@ -235,3 +235,25 @@ export function groupEngagement(g: GroupActivity) {
 }
 /** Do mais engajado para o menos: mais pessoas falando; empate pelo volume de mensagens. */
 export const byEngagement = (a: GroupActivity, b: GroupActivity) => b.talkers30 - a.talkers30 || b.msgs30 - a.msgs30;
+
+const GENERIC_NAME = /^(mentorad[oa]|cliente|alun[oa]|lead)$/i;
+/**
+ * Booking criado à mão no Mentoria Tannus ("Raio X com Fulano" nas notas) também é Raio X, e um
+ * nome genérico ("Mentorado") vira o nome escrito ali.
+ */
+export function bookingWho(name: string | null, notes: string | null, kind: "mentoria" | "raio_x") {
+  const first = (notes ?? "").split("\n")[0].trim();
+  const rx = kind === "raio_x" || /^raio\s*x\b/i.test(first);
+  const named = first.match(/^raio\s*x\s+com\s+(.{2,40})$/i)?.[1]?.trim();
+  const generic = !name?.trim() || GENERIC_NAME.test(name.trim());
+  return { kind: rx ? ("raio_x" as const) : kind, name: generic && named ? named : name };
+}
+
+/**
+ * O Mentoria Tannus cria uma sessão quando confirma um booking, no mesmo horário. Para contar e
+ * listar a agenda sem repetir, fica só o booking (passe só os bookings não cancelados).
+ */
+export function dropSessionsWithBooking<S extends { scheduled_at: string | null }>(sessions: S[], bookings: { scheduled_at: string | null }[]): S[] {
+  const taken = new Set(bookings.flatMap((b) => (b.scheduled_at ? [Date.parse(b.scheduled_at)] : [])));
+  return sessions.filter((s) => !s.scheduled_at || !taken.has(Date.parse(s.scheduled_at)));
+}
