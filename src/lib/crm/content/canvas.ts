@@ -2,6 +2,7 @@
 // baixado saem do mesmo desenho, então o que se vê é o que se posta.
 import type { Carousel, CarouselFormat, CarouselSlide } from "./carousel";
 import { counter, richSegments, type Seg } from "./slides";
+import avatarUrl from "./rodrigo-avatar.jpg";
 
 export const SLIDE_W = 1080;
 export const SLIDE_H = 1350;
@@ -180,17 +181,34 @@ function ensureFontSheet(): Promise<void> {
   });
 }
 
+// Foto do Rodrigo no cabeçalho dos slides "tweet", como nos posts dele.
+let avatarImg: HTMLImageElement | null = null;
+function loadAvatar(): Promise<void> {
+  return new Promise((ok) => {
+    const img = new Image();
+    img.onload = () => {
+      avatarImg = img;
+      ok();
+    };
+    img.onerror = () => ok();
+    img.src = avatarUrl;
+  });
+}
+
 let fontsReady: Promise<unknown> | null = null;
-/** Espera as fontes dos slides (Newsreader e Inter) antes de desenhar. */
+/** Espera as fontes dos slides (Newsreader e Inter) e a foto do cabeçalho antes de desenhar. */
 export function loadSlideFonts() {
   if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
-  fontsReady ??= ensureFontSheet().then(() =>
-    Promise.all(
-      ['400 50px "Newsreader"', 'italic 400 50px "Newsreader"', '500 50px "Newsreader"', '600 50px "Newsreader"', '400 40px "Inter"', '500 40px "Inter"', '600 40px "Inter"', '700 40px "Inter"'].map(
-        (f) => document.fonts.load(f).catch(() => null),
+  fontsReady ??= Promise.all([
+    ensureFontSheet().then(() =>
+      Promise.all(
+        ['400 50px "Newsreader"', 'italic 400 50px "Newsreader"', '500 50px "Newsreader"', '600 50px "Newsreader"', '400 40px "Inter"', '500 40px "Inter"', '600 40px "Inter"', '700 40px "Inter"'].map(
+          (f) => document.fonts.load(f).catch(() => null),
+        ),
       ),
     ),
-  );
+    loadAvatar(),
+  ]);
   return fontsReady;
 }
 
@@ -224,14 +242,24 @@ export function renderSlide(c: Carousel, index: number): HTMLCanvasElement {
     const headerGap = 56;
     const { laid, total: bodyH, scale } = fit(ctx, blocks, width, SLIDE_H - PAD * 2 - avatar - headerGap);
     const top = Math.max(PAD, (SLIDE_H - (avatar + headerGap + bodyH)) / 2);
-    ctx.fillStyle = "#2f3336";
-    ctx.beginPath();
-    ctx.arc(PAD + avatar / 2, top + avatar / 2, avatar / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = fontOf(SANS, 38, 600);
-    ctx.textAlign = "center";
-    ctx.fillText("RT", PAD + avatar / 2, top + avatar / 2 + 13);
+    if (avatarImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(PAD + avatar / 2, top + avatar / 2, avatar / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(avatarImg, PAD, top, avatar, avatar);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#2f3336";
+      ctx.beginPath();
+      ctx.arc(PAD + avatar / 2, top + avatar / 2, avatar / 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.font = fontOf(SANS, 38, 600);
+      ctx.textAlign = "center";
+      ctx.fillText("RT", PAD + avatar / 2, top + avatar / 2 + 13);
+    }
     ctx.textAlign = "left";
     ctx.font = fontOf(SANS, 38, 700);
     ctx.fillStyle = t.strong;
