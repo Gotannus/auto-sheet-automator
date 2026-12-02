@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement } from "./model";
+import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement, isActiveMentorship, inCrm } from "./model";
 
 describe("crm rules", () => {
   it("normalizes BR phones to 55 + digits", () => {
@@ -64,5 +64,26 @@ describe("crm rules", () => {
     expect(groupEngagement(lively).trend).toBeCloseTo(0.2);
     expect(groupEngagement({ members: 900, talkers30: 12, msgs30: 120, msgsPrev30: 0 })).toMatchObject({ status: "Atenção", trend: null });
     expect([big, lively].sort(byEngagement)[0]).toBe(lively);
+  });
+});
+
+describe("mentoria ativa", () => {
+  const today = "2026-12-02";
+  it("status ativo, prazo ou call recente", () => {
+    expect(isActiveMentorship({ status: "ativa" }, undefined, today)).toBe(true);
+    expect(isActiveMentorship({ status: "finalizada", end_date: "2026-12-09" }, undefined, today)).toBe(true);
+    expect(isActiveMentorship({ status: "finalizada", end_date: "2026-11-01", contact_id: "c1" }, new Set(["c1"]), today)).toBe(true);
+    expect(isActiveMentorship({ status: "finalizada", end_date: "2026-11-01", contact_id: "c2" }, new Set(["c1"]), today)).toBe(false);
+    expect(isActiveMentorship({ status: "cancelada", end_date: "2026-12-30" }, undefined, today)).toBe(false);
+  });
+});
+
+describe("produtos do CRM", () => {
+  it("regra explícita vence a linha; sem regra entram Mentorias, Raio X e Imersões", () => {
+    expect(inCrm("p1", "Mentorias", {})).toBe(true);
+    expect(inCrm("p1", "Infoprodutos", {})).toBe(false);
+    expect(inCrm("p1", "Infoprodutos", { p1: true })).toBe(true);
+    expect(inCrm("p1", "Raio X", { p1: false })).toBe(false);
+    expect(inCrm(null, "Mentorias", {})).toBe(false);
   });
 });

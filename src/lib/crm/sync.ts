@@ -12,7 +12,6 @@ import {
   crmRules,
   inCrm,
   inferLine,
-  isActiveMentorship,
   nextStage,
   normalizeEmail,
   normalizePhone,
@@ -228,7 +227,8 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
     ]);
     const evBy = new Map<string, Ev[]>();
     for (const e of events) (evBy.get(e.contact_id) ?? evBy.set(e.contact_id, []).get(e.contact_id)!).push(e);
-    const mentee = new Set((ments ?? []).filter((m) => isActiveMentorship(m.status)).map((m) => m.contact_id));
+    // Quem teve mentoria (não cancelada) chegou em Mentorado, mesmo que ela já tenha terminado.
+    const mentee = new Set((ments ?? []).filter((m) => !/cancel|desist|reembols/i.test(m.status ?? "")).map((m) => m.contact_id));
     const now = Date.now();
     const patches: Tables["crm_contacts"]["Insert"][] = [];
     const stageEvents: Tables["crm_events"]["Insert"][] = [];

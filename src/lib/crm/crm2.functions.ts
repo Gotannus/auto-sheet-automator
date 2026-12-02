@@ -10,6 +10,21 @@ import { gestorReport } from "./gestor";
 import { parseIntake, safePageUrl, type BookingKind } from "./intake";
 
 const DAY = 86400000;
+type Client = Awaited<ReturnType<typeof ctx>>["client"];
+
+/** Contatos com sessão ou call de mentoria (não Raio X) nos 30 dias antes ou depois de hoje. */
+async function recentMentoriaContacts(client: Client, company: string) {
+  const from = new Date(Date.now() - 30 * DAY).toISOString();
+  const to = new Date(Date.now() + 30 * DAY).toISOString();
+  const [s, b] = await Promise.all([
+    client.from("crm_mentoria_sessions").select("contact_id,status").eq("company_id", company).gte("scheduled_at", from).lte("scheduled_at", to).limit(3000),
+    client.from("crm_mentoria_bookings").select("contact_id,status,notes").eq("company_id", company).gte("scheduled_at", from).lte("scheduled_at", to).limit(3000),
+  ]);
+  const ids = new Set<string>();
+  for (const r of s.data ?? []) if (r.contact_id && !/cancel/i.test(r.status ?? "")) ids.add(r.contact_id);
+  for (const r of b.data ?? []) if (r.contact_id && !/cancel/i.test(r.status ?? "") && parseIntake(r.notes).kind !== "raio_x") ids.add(r.contact_id);
+  return ids;
+}
 
 export const getCrmMentoria = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -17,16 +32,17 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const { client, company } = await ctx(context);
     const r = crmRange(data);
-    const [settings, apps, ments, sessions, bookings, sales, products] = await Promise.all([
+    const [settings, apps, ments, sessions, bookings, sales, products, recent] = await Promise.all([
       client.from("crm_settings").select("mentoria_token,mentoria_last_received_at").eq("company_id", company).maybeSingle(),
       pages<{ id: string; contact_id: string | null; name: string | null; email: string | null; phone: string | null; investment: string | null; status: string | null; external_created_at: string | null }>((o) =>
         client.from("crm_mentoria_applications").select("id,contact_id,name,email,phone,investment,status,external_created_at").eq("company_id", company).order("id").range(o, o + 999)),
-      pages<{ email: string | null; phone: string | null; status: string | null; total_value: number | null }>((o) =>
-        client.from("crm_mentoria_mentorships").select("email,phone,status,total_value").eq("company_id", company).order("id").range(o, o + 999)),
+      pages<{ email: string | null; phone: string | null; status: string | null; total_value: number | null; end_date: string | null; contact_id: string | null }>((o) =>
+        client.from("crm_mentoria_mentorships").select("email,phone,status,total_value,end_date,contact_id").eq("company_id", company).order("id").range(o, o + 999)),
       client.from("crm_mentoria_sessions").select("id,contact_id,name,title,scheduled_at,status").eq("company_id", company).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(30),
       client.from("crm_mentoria_bookings").select("id,contact_id,name,email,scheduled_at,status,meeting_url,notes").eq("company_id", company).gte("scheduled_at", new Date().toISOString()).order("scheduled_at").limit(30),
       loadSales(client, company, r.start, r.end),
       loadProducts(client, company),
+      recentMentoriaContacts(client, company),
     ]);
     const connected = !!settings.data?.mentoria_token;
     const mentEmails = new Set(ments.map((m) => normalizeEmail(m.email)).filter(Boolean));
@@ -63,7 +79,7 @@ export const getCrmMentoria = createServerFn({ method: "GET" })
       };
     }).sort((x, y) => y.chance - x.chance);
     const oldest = open.map((a) => a.external_created_at).filter(Boolean).sort()[0] ?? null;
-    const active = ments.filter((m) => isActiveMentorship(m.status));
+    const active = ments.filter((m) => isActiveMentorship(m, recent, saoPauloDate()));
     const portfolio = active.reduce((s, m) => s + Number(m.total_value ?? 0), 0);
     const notCancelled = (st: string | null) => !/cancel/i.test(st ?? "");
     // Raio X marcado pela página de obrigado: confere se a compra entrou (pelo e-mail).
@@ -198,16 +214,17 @@ export const generateGestorReport = createServerFn({ method: "POST" })
     const today = saoPauloDate();
     const now = new Date();
     const in7 = new Date(now.getTime() + 7 * DAY).toISOString();
-    const [products, sales14, monthSales, apps, ments, recs, newContacts, sessions, bookings] = await Promise.all([
+    const [products, sales14, monthSales, apps, ments, recs, newContacts, sessions, bookings, recent] = await Promise.all([
       loadProducts(client, company),
       loadSales(client, company, dateShift(today, -14), today),
       loadSales(client, company, `${today.slice(0, 8)}01`, today),
       pages<{ status: string | null; external_created_at: string | null }>((o) => client.from("crm_mentoria_applications").select("status,external_created_at").eq("company_id", company).order("id").range(o, o + 999)),
-      pages<{ status: string | null }>((o) => client.from("crm_mentoria_mentorships").select("status").eq("company_id", company).order("id").range(o, o + 999)),
+      pages<{ status: string | null; end_date: string | null; contact_id: string | null }>((o) => client.from("crm_mentoria_mentorships").select("status,end_date,contact_id").eq("company_id", company).order("id").range(o, o + 999)),
       client.from("crm_recovery").select("amount").eq("company_id", company).eq("status", "aberto").limit(1000),
       client.from("crm_contacts").select("id", { count: "exact", head: true }).eq("company_id", company).gte("first_contact_at", new Date(now.getTime() - 7 * DAY).toISOString()),
       client.from("crm_mentoria_sessions").select("status").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
       client.from("crm_mentoria_bookings").select("email,status,notes").eq("company_id", company).gte("scheduled_at", now.toISOString()).lte("scheduled_at", in7).limit(500),
+      recentMentoriaContacts(client, company),
     ]);
     const crm = <T extends { product_id: string }>(rows: T[]) => rows.filter((s) => products.get(s.product_id)?.crm);
     const day = (s: { sale_date: string }) => saoPauloDate(new Date(s.sale_date));
@@ -236,7 +253,7 @@ export const generateGestorReport = createServerFn({ method: "POST" })
       sales7: sum(last7), salesPrev7: sum(prev7), salesYesterday: sum(s14.filter((s) => day(s) === dateShift(today, -1))),
       raioXMonth: { count: rxMonth.length, revenue: rxMonth.reduce((a, s) => a + saleRevenue(s), 0) },
       openApps: { count: open.length, oldestDays: oldest ? Math.floor((now.getTime() - Date.parse(oldest)) / DAY) : null },
-      activeMentorships: ments.filter((m) => isActiveMentorship(m.status)).length,
+      activeMentorships: ments.filter((m) => isActiveMentorship(m, recent, today)).length,
       openRecoveries: { count: recs.data?.length ?? 0, value: (recs.data ?? []).reduce((a, r) => a + Number(r.amount ?? 0), 0) },
       newContacts7: newContacts.count ?? 0,
       upcoming7: { calls: upBookings.length - rx.length, raioX: rx.length, raioXUnpaid: rxUnpaid, sessions: (sessions.data ?? []).filter((x) => notCancelled(x.status)).length },

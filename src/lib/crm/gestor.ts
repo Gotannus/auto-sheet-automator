@@ -44,7 +44,7 @@ export function gestorReport(i: GestorInput): { title: string; summary: string[]
     i.topProduct ? `- Produto que mais vendeu na semana: ${i.topProduct.name} (${brl(i.topProduct.revenue)}).` : `- Nenhuma venda dos produtos da mentoria na semana.`,
     ``,
     `## Mentoria`,
-    `- Mentorias ativas: ${i.activeMentorships}.`,
+    `- Mentorias ativas (no prazo ou com call nos últimos ou próximos 30 dias): ${i.activeMentorships}.`,
     `- Aplicações abertas: ${i.openApps.count}.`,
     `- Agenda dos próximos 7 dias: ${i.upcoming7.raioX} Raio X (${i.upcoming7.raioXUnpaid} sem pagamento encontrado), ${i.upcoming7.calls} outras calls, ${i.upcoming7.sessions} sessões.`,
     ``,

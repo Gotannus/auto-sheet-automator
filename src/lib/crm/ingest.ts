@@ -100,7 +100,7 @@ export async function ingestMentoria(client: Client, companyId: string, p: Mento
   await recomputeContacts(client, companyId, [...touched], { realtime: true });
   return {
     applications: apps.length, bookings: books.length, mentorships: ments.length, sessions: sess.length, payments: pays.length,
-    active_mentorships: ments.filter((m) => isActiveMentorship(m.status)).length, contacts: touched.size,
+    active_mentorships: ments.filter((m) => isActiveMentorship(m)).length, contacts: touched.size,
   };
 }
 

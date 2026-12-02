@@ -201,7 +201,22 @@ export function applicationChance(a: { score: number; investment: string | null;
 }
 
 export const isOpenApplication = (status: string | null) => ["novo", "em_analise", "new", "pending"].includes(norm(String(status ?? "")).replace(/\s+/g, "_"));
-export const isActiveMentorship = (status: string | null) => /^(ativ|active|em_andamento|andamento)/.test(norm(String(status ?? "")));
+/**
+ * Mentoria ativa: status ativo, dentro do prazo (end_date) ou com call/sessão nos 30 dias antes ou
+ * depois de hoje (`recent`, por contato). O Mentoria Tannus marca quase tudo como "finalizada" e
+ * o prazo nem sempre é atualizado, então o status sozinho dava zero. Cancelada nunca conta.
+ */
+export function isActiveMentorship(
+  m: { status: string | null; end_date?: string | null; contact_id?: string | null },
+  recent?: Set<string>,
+  today = new Date().toISOString().slice(0, 10),
+): boolean {
+  const s = norm(String(m.status ?? ""));
+  if (/cancel|desist|reembols/.test(s)) return false;
+  if (/^(ativ|active|em_andamento|andamento)/.test(s)) return true;
+  if (m.end_date && m.end_date.slice(0, 10) >= today) return true;
+  return !!(m.contact_id && recent?.has(m.contact_id));
+}
 
 // ---------------------------------------------------------------- Grupos
 export type GroupHealth = "Saudável" | "Atenção" | "Parado";
