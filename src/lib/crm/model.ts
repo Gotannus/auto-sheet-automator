@@ -36,9 +36,11 @@ export function normalizePhone(raw: unknown): string | null {
   if (d.length < 12 || d.length > 13) return d.length >= 8 ? d : null;
   return d;
 }
+/** Agendamento feito à mão no Mentoria Tannus leva um e-mail falso (@manual.local), o mesmo para todo mundo. */
+const PLACEHOLDER_EMAIL = /@manual\.local$/;
 export const normalizeEmail = (raw: unknown) => {
   const e = String(raw ?? "").trim().toLowerCase();
-  return e.includes("@") ? e : null;
+  return e.includes("@") && !PLACEHOLDER_EMAIL.test(e) ? e : null;
 };
 /** Unique key per company: phone first, else lowercase email. */
 export function contactKey(phone: string | null, email: string | null) {
@@ -82,6 +84,20 @@ export function autoStage(events: { type: string; business_line?: string | null 
     if (e.type === "aplicacao") r = Math.max(r, stageRank("aplicou"));
   }
   return STAGES[r] ?? "grupo";
+}
+/**
+ * Etapa vinda do Mentoria Tannus: quem tem mentoria (não cancelada), sessão ou call marcada em
+ * /agendar é mentorado; quem marcou Raio X chegou pelo menos ao Raio X.
+ */
+export function mentoriaStage(c: {
+  mentorships: { status: string | null }[];
+  sessions: { status: string | null }[];
+  bookings: { status: string | null; name: string | null; notes: string | null; kind: "mentoria" | "raio_x" }[];
+}): "mentorado" | "raio_x" | null {
+  const live = (s: string | null) => !/cancel|desist|reembols/i.test(s ?? "");
+  const books = c.bookings.filter((b) => live(b.status)).map((b) => bookingWho(b.name, b.notes, b.kind).kind);
+  if (c.mentorships.some((m) => live(m.status)) || c.sessions.some((s) => live(s.status)) || books.includes("mentoria")) return "mentorado";
+  return books.includes("raio_x") ? "raio_x" : null;
 }
 /** Never regresses on its own; "perdido" is manual and kept unless the person becomes a mentee. */
 export function nextStage(current: string | null, auto: AutoStage): Stage {

@@ -6,11 +6,12 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveCompanyId } from "@/lib/celetus/companies-resolve";
 import { hasIndicationMarker, isIndicationText, isPrincipal, isPaid } from "@/lib/celetus/normalize";
 import { BUSINESS_LINES, classifyProduct, dateShift, saoPauloDate } from "@/lib/business/model";
-import { ALL_STAGES, STAGES, bookingWho, dropSessionsWithBooking, isOpenApplication, contactKey, crmRules, inCrm, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
-import { expireRecoveries, pruneCrmProducts, syncPage } from "./sync";
+import { ALL_STAGES, STAGES, bookingWho, dropSessionsWithBooking, isActiveMentorship, isOpenApplication, contactKey, crmRules, inCrm, normalizeEmail, normalizePhone, recommendation, revenueOf, saleCategory, stageRank } from "./model";
+import { expireRecoveries, pruneCrmProducts, recomputeAllContacts, syncPage } from "./sync";
 import { parseIntake } from "./intake";
 
 type Client = SupabaseClient<Database>;
+const DAY = 86400000;
 async function gotannus(client: Client, userId: string) {
   const id = await resolveCompanyId(client, "gotannus");
   const { data, error } = await client.rpc("has_company_access", { _company_id: id, _user_id: userId });
@@ -203,7 +204,40 @@ const contactsSchema = z.object({
   page: z.coerce.number().int().min(1).optional(),
   origin: z.string().max(100).optional(),
   limit: z.coerce.number().int().min(1).max(1000).optional(),
+  /** Pipeline: deixa de fora os ex-mentorados (continuam em Contatos). */
+  pipeline: z.boolean().optional(),
 });
+
+/** Contatos com sessão ou call de mentoria (não Raio X) nos 30 dias antes ou depois de hoje. */
+export async function recentMentoriaContacts(client: Client, company: string) {
+  const from = new Date(Date.now() - 30 * DAY).toISOString();
+  const to = new Date(Date.now() + 30 * DAY).toISOString();
+  const [s, b] = await Promise.all([
+    client.from("crm_mentoria_sessions").select("contact_id,status").eq("company_id", company).gte("scheduled_at", from).lte("scheduled_at", to).limit(3000),
+    client.from("crm_mentoria_bookings").select("contact_id,status,name,notes").eq("company_id", company).gte("scheduled_at", from).lte("scheduled_at", to).limit(3000),
+  ]);
+  const ids = new Set<string>();
+  for (const r of s.data ?? []) if (r.contact_id && !/cancel/i.test(r.status ?? "")) ids.add(r.contact_id);
+  for (const r of b.data ?? []) if (r.contact_id && !/cancel/i.test(r.status ?? "") && bookingWho(r.name, r.notes, parseIntake(r.notes).kind).kind !== "raio_x") ids.add(r.contact_id);
+  return ids;
+}
+
+/**
+ * Quem está em mentoria agora: mentoria ativa no Mentoria Tannus, sessão ou call de mentoria nos
+ * 30 dias antes ou depois de hoje, ou compra de mentoria nos últimos 90 dias.
+ */
+export async function activeMenteeIds(client: Client, company: string) {
+  const [recent, { data: ments }, { data: buys }] = await Promise.all([
+    recentMentoriaContacts(client, company),
+    client.from("crm_mentoria_mentorships").select("contact_id,status,end_date").eq("company_id", company).limit(1000),
+    client.from("crm_events").select("contact_id").eq("company_id", company).in("type", ["compra", "pagamento_mentoria"]).eq("business_line", "Mentorias")
+      .gte("occurred_at", new Date(Date.now() - 90 * DAY).toISOString()).limit(1000),
+  ]);
+  for (const m of ments ?? []) if (m.contact_id && isActiveMentorship(m)) recent.add(m.contact_id);
+  for (const b of buys ?? []) recent.add(b.contact_id);
+  return recent;
+}
+
 export const listCrmContacts = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((i: unknown) => contactsSchema.parse(i))
@@ -226,7 +260,14 @@ export const listCrmContacts = createServerFn({ method: "GET" })
       .range((page - 1) * size, page * size - 1);
     if (error) throw new Error(error.message);
     const { data: origins } = await client.from("crm_contacts").select("origin").eq("company_id", company).not("origin", "is", null).limit(1000);
-    return { rows: rows ?? [], total: count ?? 0, page, size, origins: [...new Set((origins ?? []).map((o) => o.origin as string))].sort() };
+    let list = rows ?? [], hiddenFormerMentees = 0;
+    if (data.pipeline) {
+      const active = await activeMenteeIds(client, company);
+      const keep = list.filter((r) => r.stage !== "mentorado" || active.has(r.id));
+      hiddenFormerMentees = list.length - keep.length;
+      list = keep;
+    }
+    return { rows: list, total: (count ?? 0) - hiddenFormerMentees, hiddenFormerMentees, page, size, origins: [...new Set((origins ?? []).map((o) => o.origin as string))].sort() };
   });
 
 export const getCrmContact = createServerFn({ method: "GET" })
@@ -399,6 +440,7 @@ export const runCrmSyncPage = createServerFn({ method: "POST" })
     const { client, company } = await ctx(context);
     const res = await syncPage(client, company, data.offset);
     if (res.done) {
+      await recomputeAllContacts(client, company);
       await expireRecoveries(client, company);
       await client.from("crm_settings").upsert({ company_id: company, last_sync_at: new Date().toISOString() }, { onConflict: "company_id" });
     }

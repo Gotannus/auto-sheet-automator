@@ -12,7 +12,7 @@ import { listCrmContacts, updateCrmContact } from "@/lib/crm/crm.functions";
 import { ContactSheet, Empty, Initials, PageHeader, STAGE_TONE, StageBadge, ago, crmVar } from "@/components/crm/CrmParts";
 
 const MANUAL = ["proposta", "perdido"];
-const pipeQuery = (q: string, origin: string) => queryOptions({ queryKey: ["crm", "pipeline", q, origin], queryFn: () => listCrmContacts({ data: { q: q || undefined, origin: origin || undefined, sort: "score", limit: 1000 } }) });
+const pipeQuery = (q: string, origin: string) => queryOptions({ queryKey: ["crm", "pipeline", q, origin], queryFn: () => listCrmContacts({ data: { q: q || undefined, origin: origin || undefined, sort: "score", limit: 1000, pipeline: true } }) });
 export const Route = createFileRoute("/_authenticated/$companySlug/crm/pipeline")({
   head: () => ({ meta: [
     { title: "Pipeline do CRM | Gotannus" },
@@ -41,7 +41,7 @@ function PipelinePage() {
   const rows = data?.rows ?? [];
   return (
     <div className="space-y-4 p-6">
-      <PageHeader title="Pipeline" subtitle="Arraste para Proposta ou Perdido para mudar a etapa manualmente. As demais etapas são automáticas.">
+      <PageHeader title="Pipeline" subtitle={`Arraste para Proposta ou Perdido para mudar a etapa manualmente. As demais etapas são automáticas.${data?.hiddenFormerMentees ? ` ${data.hiddenFormerMentees} ex-mentorados (sem mentoria ativa nem call nos últimos 30 dias) ficam só em Contatos.` : ""}`}>
         <Input placeholder="Buscar nome, e-mail ou telefone" className="h-9 w-64" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={origin || "all"} onValueChange={(v) => setOrigin(v === "all" ? "" : v)}>
           <SelectTrigger className="h-9 w-44"><SelectValue placeholder="Origem" /></SelectTrigger>

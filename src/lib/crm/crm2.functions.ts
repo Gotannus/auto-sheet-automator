@@ -4,27 +4,13 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
 import { applicationChance, bookingWho, byEngagement, dropSessionsWithBooking, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
-import { agendaLabel, crmPeriodSchema, crmRange, ctx, dayAgenda, isOrder, loadProducts, loadSales, pages, saleRevenue } from "./crm.functions";
+import { agendaLabel, crmPeriodSchema, crmRange, ctx, dayAgenda, isOrder, loadProducts, loadSales, pages, recentMentoriaContacts, saleRevenue } from "./crm.functions";
 import { dateShift, saoPauloDate } from "@/lib/business/model";
 import { gestorReport } from "./gestor";
 import { parseIntake, safePageUrl, type BookingKind } from "./intake";
 
 const DAY = 86400000;
 type Client = Awaited<ReturnType<typeof ctx>>["client"];
-
-/** Contatos com sessão ou call de mentoria (não Raio X) nos 30 dias antes ou depois de hoje. */
-async function recentMentoriaContacts(client: Client, company: string) {
-  const from = new Date(Date.now() - 30 * DAY).toISOString();
-  const to = new Date(Date.now() + 30 * DAY).toISOString();
-  const [s, b] = await Promise.all([
-    client.from("crm_mentoria_sessions").select("contact_id,status").eq("company_id", company).gte("scheduled_at", from).lte("scheduled_at", to).limit(3000),
-    client.from("crm_mentoria_bookings").select("contact_id,status,notes").eq("company_id", company).gte("scheduled_at", from).lte("scheduled_at", to).limit(3000),
-  ]);
-  const ids = new Set<string>();
-  for (const r of s.data ?? []) if (r.contact_id && !/cancel/i.test(r.status ?? "")) ids.add(r.contact_id);
-  for (const r of b.data ?? []) if (r.contact_id && !/cancel/i.test(r.status ?? "") && parseIntake(r.notes).kind !== "raio_x") ids.add(r.contact_id);
-  return ids;
-}
 
 export const getCrmMentoria = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -206,6 +192,7 @@ export const getCrmAgents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { client, company } = await ctx(context);
+    await ensureGestorReport(client, company);
     const { data } = await client.from("crm_agent_reports").select("*").eq("company_id", company).order("created_at", { ascending: false }).limit(100);
     return { reports: (data ?? []).map((r) => ({ ...r, summary: (Array.isArray(r.summary) ? r.summary : []) as string[] })) };
   });
@@ -215,6 +202,29 @@ export const generateGestorReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { client, company } = await ctx(context);
+    return buildGestorReport(client, company);
+  });
+
+const spHour = (d = new Date()) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(d));
+/**
+ * Agente Gestor automático: a partir das 07:00 (São Paulo), se ainda não há resumo de hoje, monta e
+ * guarda. Roda quando o Mentoria Tannus manda dados e quando alguém abre o CRM. Nunca lança erro.
+ */
+export async function ensureGestorReport(client: Client, company: string) {
+  try {
+    if (spHour() < 7) return null;
+    const { data } = await client.from("crm_agent_reports").select("id").eq("company_id", company).eq("agent", "gestor")
+      .gte("created_at", `${saoPauloDate()}T00:00:00-03:00`).limit(1);
+    if (data?.length) return null;
+    return await buildGestorReport(client, company);
+  } catch (e) {
+    console.error("[crm] gestor automático", e);
+    return null;
+  }
+}
+
+/** Monta o resumo do dia com os números do CRM e guarda em crm_agent_reports. */
+export async function buildGestorReport(client: Client, company: string) {
     const today = saoPauloDate();
     const now = new Date();
     const in7 = new Date(now.getTime() + 7 * DAY).toISOString();
@@ -274,7 +284,7 @@ export const generateGestorReport = createServerFn({ method: "POST" })
     }).select("id").single();
     if (error) throw new Error(error.message);
     return { id: row.id };
-  });
+}
 
 // ---------------------------------------------------------------- Token
 export const regenerateMentoriaToken = createServerFn({ method: "POST" })

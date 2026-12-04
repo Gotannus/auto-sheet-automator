@@ -17,9 +17,12 @@ import {
   normalizePhone,
   revenueOf,
   saleCategory,
+  mentoriaStage,
   scoreContact,
+  stageRank,
   stageReachedAt,
 } from "./model";
+import { parseIntake } from "./intake";
 import { classifyProduct } from "@/lib/business/model";
 
 type Client = SupabaseClient<Database>;
@@ -218,17 +221,27 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
   let n = 0;
   type Ev = { contact_id: string; type: string; amount: number | null; occurred_at: string; business_line: string | null; product_id: string | null; transaction_code: string | null; detail: string | null };
   for (const part of chunk(ids, 150)) {
-    const [{ data: contacts }, events, { data: recs }, { data: ments }] = await Promise.all([
+    type Status = { contact_id: string; status: string | null };
+    type Booking = Status & { name: string | null; notes: string | null };
+    const [{ data: contacts }, events, { data: recs }, ments, sess, books] = await Promise.all([
       client.from("crm_contacts").select("id,contact_key,stage,entry_campaign").eq("company_id", companyId).in("id", part),
       all<Ev>((o) => client.from("crm_events").select("contact_id,type,amount,occurred_at,business_line,product_id,transaction_code,detail")
         .eq("company_id", companyId).in("contact_id", part).neq("type", "etapa_alterada").order("occurred_at").order("id").range(o, o + 999)),
       client.from("crm_recovery").select("id,contact_id,product_id,pending_at,external_ref").eq("company_id", companyId).eq("status", "aberto").in("contact_id", part),
-      client.from("crm_mentoria_mentorships").select("contact_id,status").eq("company_id", companyId).in("contact_id", part),
+      all<Status>((o) => client.from("crm_mentoria_mentorships").select("contact_id,status").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
+      all<Status>((o) => client.from("crm_mentoria_sessions").select("contact_id,status").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
+      all<Booking>((o) => client.from("crm_mentoria_bookings").select("contact_id,status,name,notes").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
     ]);
     const evBy = new Map<string, Ev[]>();
     for (const e of events) (evBy.get(e.contact_id) ?? evBy.set(e.contact_id, []).get(e.contact_id)!).push(e);
-    // Quem teve mentoria (não cancelada) chegou em Mentorado, mesmo que ela já tenha terminado.
-    const mentee = new Set((ments ?? []).filter((m) => !/cancel|desist|reembols/i.test(m.status ?? "")).map((m) => m.contact_id));
+    // Quem teve mentoria, sessão ou call de mentoria no Mentoria Tannus chegou em Mentorado, mesmo que
+    // já tenha terminado; quem marcou Raio X chegou ao Raio X.
+    const of = <T extends { contact_id: string }>(rows: T[], id: string) => rows.filter((r) => r.contact_id === id);
+    const fromMentoria = new Map(part.map((id) => [id, mentoriaStage({
+      mentorships: of(ments, id), sessions: of(sess, id),
+      bookings: of(books, id).map((b) => ({ ...b, kind: parseIntake(b.notes).kind })),
+    })]));
+    const mentee = new Set(part.filter((id) => fromMentoria.get(id) === "mentorado"));
     const now = Date.now();
     const patches: Tables["crm_contacts"]["Insert"][] = [];
     const stageEvents: Tables["crm_events"]["Insert"][] = [];
@@ -239,7 +252,8 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
       const buys = ev.filter((e) => e.type === "compra");
       const ltv = ev.filter((e) => e.type === "compra" || e.type === "pagamento_mentoria").reduce((s, e) => s + Number(e.amount ?? 0), 0);
       const purchases = new Set(buys.map((e) => e.transaction_code)).size;
-      const auto = mentee.has(c.id) ? "mentorado" : autoStage(ev);
+      const byEvents = autoStage(ev);
+      const auto = mentee.has(c.id) ? "mentorado" : fromMentoria.get(c.id) === "raio_x" && stageRank(byEvents) < stageRank("raio_x") ? "raio_x" : byEvents;
       const stage = nextStage(c.stage, auto);
       const last = ev.at(-1)?.occurred_at ?? null;
       const score = scoreContact({ purchases, ltv, lastActivity: last, stage, applied: ev.some((e) => e.type === "aplicacao") });
@@ -327,6 +341,12 @@ export async function pruneCrmProducts(client: Client, companyId: string, produc
     await recomputeContacts(client, companyId, left);
   }
   return out;
+}
+
+/** Recalcula todos os contatos da empresa (fim do "Sincronizar agora"), inclusive os que só vêm do Mentoria Tannus. */
+export async function recomputeAllContacts(client: Client, companyId: string) {
+  const ids = await all<{ id: string }>((o) => client.from("crm_contacts").select("id").eq("company_id", companyId).order("id").range(o, o + 999));
+  return recomputeContacts(client, companyId, ids.map((r) => r.id));
 }
 
 /** Marks open recoveries older than 7 days as lost. */
