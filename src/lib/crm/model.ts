@@ -86,18 +86,32 @@ export function autoStage(events: { type: string; business_line?: string | null 
   return STAGES[r] ?? "grupo";
 }
 /**
- * Etapa vinda do Mentoria Tannus: quem tem mentoria (não cancelada), sessão ou call marcada em
- * /agendar é mentorado; quem marcou Raio X chegou pelo menos ao Raio X.
+ * Etapa vinda do Mentoria Tannus (calls canceladas não contam):
+ *  - "mentorado": tem mentoria, sessão ou 3+ calls marcadas em /agendar (mentorado marca toda semana);
+ *  - "raio_x": marcou um Raio X;
+ *  - "call": marcou 1 ou 2 calls. Quem comprou o Raio X costuma marcar a call dele assim, e quem
+ *    não comprou nada está conversando sobre a mentoria.
  */
+export const MENTEE_MIN_CALLS = 3;
 export function mentoriaStage(c: {
   mentorships: { status: string | null }[];
   sessions: { status: string | null }[];
   bookings: { status: string | null; name: string | null; notes: string | null; kind: "mentoria" | "raio_x" }[];
-}): "mentorado" | "raio_x" | null {
+}): "mentorado" | "raio_x" | "call" | null {
   const live = (s: string | null) => !/cancel|desist|reembols/i.test(s ?? "");
   const books = c.bookings.filter((b) => live(b.status)).map((b) => bookingWho(b.name, b.notes, b.kind).kind);
-  if (c.mentorships.some((m) => live(m.status)) || c.sessions.some((s) => live(s.status)) || books.includes("mentoria")) return "mentorado";
-  return books.includes("raio_x") ? "raio_x" : null;
+  const calls = books.filter((k) => k === "mentoria").length;
+  if (c.mentorships.some((m) => live(m.status)) || c.sessions.some((s) => live(s.status)) || calls >= MENTEE_MIN_CALLS) return "mentorado";
+  if (books.includes("raio_x")) return "raio_x";
+  return calls ? "call" : null;
+}
+/** Junta a etapa das vendas/eventos com a do Mentoria Tannus. */
+export function withMentoria(byEvents: AutoStage, fromMentoria: ReturnType<typeof mentoriaStage>): AutoStage {
+  if (fromMentoria === "mentorado") return "mentorado";
+  const below = stageRank(byEvents) < stageRank("raio_x");
+  if (fromMentoria === "raio_x") return below ? "raio_x" : byEvents;
+  if (fromMentoria === "call") return below ? "aplicou" : byEvents;
+  return byEvents;
 }
 /** Never regresses on its own; "perdido" is manual and kept unless the person becomes a mentee. */
 export function nextStage(current: string | null, auto: AutoStage): Stage {

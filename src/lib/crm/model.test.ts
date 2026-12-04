@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement, isActiveMentorship, inCrm, bookingWho, dropSessionsWithBooking, mentoriaStage, normalizeEmail } from "./model";
+import { applicationChance, budgetPoints, isOpenApplication, stageReachedAt, STAGES, countsAsActivity, autoStage, nextStage, normalizePhone, recommendation, revenueOf, saleCategory, contactKey, groupEngagement, byEngagement, isActiveMentorship, inCrm, bookingWho, dropSessionsWithBooking, mentoriaStage, normalizeEmail, withMentoria } from "./model";
 
 describe("crm rules", () => {
   it("normalizes BR phones to 55 + digits", () => {
@@ -111,7 +111,9 @@ describe("etapa vinda do Mentoria Tannus", () => {
   it("call marcada em /agendar, sessão ou mentoria fazem do contato um mentorado", () => {
     const none = { mentorships: [], sessions: [], bookings: [] };
     expect(mentoriaStage(none)).toBeNull();
-    expect(mentoriaStage({ ...none, bookings: [{ status: "pendente", name: "Bruno", notes: null, kind: "mentoria" }] })).toBe("mentorado");
+    const call = { status: "pendente", name: "Bruno", notes: null, kind: "mentoria" as const };
+    expect(mentoriaStage({ ...none, bookings: [call, call, call] })).toBe("mentorado");
+    expect(mentoriaStage({ ...none, bookings: [call, { ...call, status: "cancelada" }] })).toBe("call");
     expect(mentoriaStage({ ...none, sessions: [{ status: "finalizada" }] })).toBe("mentorado");
     expect(mentoriaStage({ ...none, mentorships: [{ status: "finalizada" }] })).toBe("mentorado");
     expect(mentoriaStage({ ...none, mentorships: [{ status: "cancelada" }] })).toBeNull();
@@ -121,5 +123,12 @@ describe("etapa vinda do Mentoria Tannus", () => {
     expect(mentoriaStage({ ...none, bookings: [{ status: "confirmada", name: "Ana", notes: "Tipo: Raio X\nWhatsApp: 11999999999", kind: "raio_x" }] })).toBe("raio_x");
     expect(mentoriaStage({ ...none, bookings: [{ status: "confirmada", name: "Mentorado", notes: "Raio X com Ana", kind: "mentoria" }] })).toBe("raio_x");
     expect(mentoriaStage({ ...none, bookings: [{ status: "cancelada", name: "Ana", notes: null, kind: "mentoria" }] })).toBeNull();
+  });
+  it("1 ou 2 calls: quem comprou o Raio X fica no Raio X; quem não comprou vira Aplicou", () => {
+    expect(withMentoria("raio_x", "call")).toBe("raio_x");
+    expect(withMentoria("low_ticket", "call")).toBe("aplicou");
+    expect(withMentoria("grupo", "raio_x")).toBe("raio_x");
+    expect(withMentoria("mentorado", null)).toBe("mentorado");
+    expect(withMentoria("low_ticket", "mentorado")).toBe("mentorado");
   });
 });

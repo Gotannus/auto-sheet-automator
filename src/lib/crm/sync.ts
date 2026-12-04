@@ -19,8 +19,8 @@ import {
   saleCategory,
   mentoriaStage,
   scoreContact,
-  stageRank,
   stageReachedAt,
+  withMentoria,
 } from "./model";
 import { parseIntake } from "./intake";
 import { classifyProduct } from "@/lib/business/model";
@@ -234,8 +234,7 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
     ]);
     const evBy = new Map<string, Ev[]>();
     for (const e of events) (evBy.get(e.contact_id) ?? evBy.set(e.contact_id, []).get(e.contact_id)!).push(e);
-    // Quem teve mentoria, sessão ou call de mentoria no Mentoria Tannus chegou em Mentorado, mesmo que
-    // já tenha terminado; quem marcou Raio X chegou ao Raio X.
+    // Etapa pelo Mentoria Tannus (mentoria, sessões e calls marcadas), mesmo que já tenha terminado.
     const of = <T extends { contact_id: string }>(rows: T[], id: string) => rows.filter((r) => r.contact_id === id);
     const fromMentoria = new Map(part.map((id) => [id, mentoriaStage({
       mentorships: of(ments, id), sessions: of(sess, id),
@@ -252,8 +251,7 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
       const buys = ev.filter((e) => e.type === "compra");
       const ltv = ev.filter((e) => e.type === "compra" || e.type === "pagamento_mentoria").reduce((s, e) => s + Number(e.amount ?? 0), 0);
       const purchases = new Set(buys.map((e) => e.transaction_code)).size;
-      const byEvents = autoStage(ev);
-      const auto = mentee.has(c.id) ? "mentorado" : fromMentoria.get(c.id) === "raio_x" && stageRank(byEvents) < stageRank("raio_x") ? "raio_x" : byEvents;
+      const auto = withMentoria(autoStage(ev), fromMentoria.get(c.id) ?? null);
       const stage = nextStage(c.stage, auto);
       const last = ev.at(-1)?.occurred_at ?? null;
       const score = scoreContact({ purchases, ltv, lastActivity: last, stage, applied: ev.some((e) => e.type === "aplicacao") });
