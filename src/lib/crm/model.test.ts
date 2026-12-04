@@ -124,6 +124,16 @@ describe("etapa vinda do Mentoria Tannus", () => {
     expect(mentoriaStage({ ...none, bookings: [{ status: "confirmada", name: "Mentorado", notes: "Raio X com Ana", kind: "mentoria" }] })).toBe("raio_x");
     expect(mentoriaStage({ ...none, bookings: [{ status: "cancelada", name: "Ana", notes: null, kind: "mentoria" }] })).toBeNull();
   });
+  it("1 ou 2 calls antigas sem compra: ex-mentorado; com compra, fica onde está", () => {
+    const now = Date.parse("2026-12-04T12:00:00Z");
+    const old = { status: "pendente", name: "Saulo", notes: null, kind: "mentoria" as const, scheduled_at: "2026-06-06T15:00:00Z" };
+    const none = { mentorships: [], sessions: [] };
+    expect(mentoriaStage({ ...none, bookings: [old] }, now)).toBe("call_antiga");
+    expect(mentoriaStage({ ...none, bookings: [old, { ...old, scheduled_at: "2026-12-07T15:00:00Z" }] }, now)).toBe("call");
+    expect(withMentoria("grupo", "call_antiga")).toBe("mentorado");
+    expect(withMentoria("low_ticket", "call_antiga")).toBe("low_ticket");
+    expect(withMentoria("raio_x", "call_antiga")).toBe("raio_x");
+  });
   it("1 ou 2 calls: quem comprou o Raio X fica no Raio X; quem não comprou vira Aplicou", () => {
     expect(withMentoria("raio_x", "call")).toBe("raio_x");
     expect(withMentoria("low_ticket", "call")).toBe("aplicou");

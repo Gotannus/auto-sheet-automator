@@ -222,7 +222,7 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
   type Ev = { contact_id: string; type: string; amount: number | null; occurred_at: string; business_line: string | null; product_id: string | null; transaction_code: string | null; detail: string | null };
   for (const part of chunk(ids, 150)) {
     type Status = { contact_id: string; status: string | null };
-    type Booking = Status & { name: string | null; notes: string | null };
+    type Booking = Status & { name: string | null; notes: string | null; scheduled_at: string | null };
     const [{ data: contacts }, events, { data: recs }, ments, sess, books] = await Promise.all([
       client.from("crm_contacts").select("id,contact_key,stage,entry_campaign").eq("company_id", companyId).in("id", part),
       all<Ev>((o) => client.from("crm_events").select("contact_id,type,amount,occurred_at,business_line,product_id,transaction_code,detail")
@@ -230,7 +230,7 @@ export async function recomputeContacts(client: Client, companyId: string, ids: 
       client.from("crm_recovery").select("id,contact_id,product_id,pending_at,external_ref").eq("company_id", companyId).eq("status", "aberto").in("contact_id", part),
       all<Status>((o) => client.from("crm_mentoria_mentorships").select("contact_id,status").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
       all<Status>((o) => client.from("crm_mentoria_sessions").select("contact_id,status").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
-      all<Booking>((o) => client.from("crm_mentoria_bookings").select("contact_id,status,name,notes").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
+      all<Booking>((o) => client.from("crm_mentoria_bookings").select("contact_id,status,name,notes,scheduled_at").eq("company_id", companyId).in("contact_id", part).order("id").range(o, o + 999)),
     ]);
     const evBy = new Map<string, Ev[]>();
     for (const e of events) (evBy.get(e.contact_id) ?? evBy.set(e.contact_id, []).get(e.contact_id)!).push(e);
