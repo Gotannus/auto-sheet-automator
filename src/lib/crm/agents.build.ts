@@ -101,7 +101,7 @@ export async function buildGrowthReport(client: Client, company: string) {
     pages<{ contact_id: string; business_line: string | null; occurred_at: string }>((o) => client.from("crm_events").select("contact_id,business_line,occurred_at")
       .eq("company_id", company).eq("type", "compra").gte("occurred_at", iso(dateShift(today, -60))).order("id").range(o, o + 999)),
     count(start, end), count(pStart, pEnd),
-    client.from("crm_mentoria_bookings").select("name,notes,status,external_created_at").eq("company_id", company).gte("external_created_at", iso(pStart)).lte("external_created_at", iso(end, true)).limit(1000),
+    client.from("crm_mentoria_bookings").select("contact_id,name,notes,status,external_created_at").eq("company_id", company).gte("external_created_at", iso(pStart)).lte("external_created_at", iso(end, true)).limit(1000),
   ]);
   const sales = allSales.filter((s) => products.get(s.product_id)?.crm);
   const inWeek = (d: string, prev = false) => (prev ? d >= pStart && d <= pEnd : d >= start && d <= end);
@@ -115,11 +115,11 @@ export async function buildGrowthReport(client: Client, company: string) {
       .in("contact_id", buyers.slice(i, i + 150)).lt("occurred_at", iso(start)).limit(1000);
     for (const r of data ?? []) returning.add(r.contact_id);
   }
-  const stages = await stagesBy(client, company, "id", [...new Set(events.map((e) => e.contact_id))]);
+  const stages = await stagesBy(client, company, "id", [...new Set([...events.map((e) => e.contact_id), ...(bookings.data ?? []).map((b) => b.contact_id)].filter(Boolean))] as string[]);
   const since = (days: number, k: string) => new Set(events.filter((e) => kind(e.business_line) === k && spDay(e.occurred_at) >= dateShift(today, -days)).map((e) => e.contact_id));
   const entry60 = [...since(60, "entrada")];
   const calls = (prev: boolean) => (bookings.data ?? []).filter((b) => b.external_created_at && !/cancel/i.test(b.status ?? "") && inWeek(spDay(b.external_created_at), prev)
-    && bookingWho(b.name, b.notes, parseIntake(b.notes).kind).kind !== "raio_x").length;
+    && stages.get(b.contact_id ?? "") !== "mentorado" && bookingWho(b.name, b.notes, parseIntake(b.notes).kind).kind !== "raio_x").length;
   const week = sales.filter((s) => inWeek(spDay(s.sale_date))), prevWeek = sales.filter((s) => inWeek(spDay(s.sale_date), true));
   const byProduct = new Map<string, { name: string; revenue: number; orders: number }>();
   for (const s of week) {
@@ -209,11 +209,11 @@ export async function buildMarketingReport(client: Client, company: string) {
   const prev = sales.filter((s) => spDay(s.sale_date) < start);
   const key = (s: Sale) => contactKey(normalizePhone(s.buyer_phone), normalizeEmail(s.buyer_email));
   const stages = await stagesBy(client, company, "contact_key", [...new Set(week.map(key).filter(Boolean))] as string[]);
-  const origins = new Map<string, { label: string; orders: number; revenue: number; buyers: Set<string>; advanced: number }>();
+  const origins = new Map<string, { label: string; orders: number; revenue: number; buyers: Set<string>; advanced: number; byProduct: Map<string, number> }>();
   for (const s of week) {
     const label = saleOrigin(s);
-    const o = origins.get(label) ?? origins.set(label, { label, orders: 0, revenue: 0, buyers: new Set(), advanced: 0 }).get(label)!;
-    o.revenue += saleRevenue(s); if (isOrder(s)) o.orders++;
+    const o = origins.get(label) ?? origins.set(label, { label, orders: 0, revenue: 0, buyers: new Set(), advanced: 0, byProduct: new Map() }).get(label)!;
+    o.revenue += saleRevenue(s); o.byProduct.set(s.product_id, (o.byProduct.get(s.product_id) ?? 0) + saleRevenue(s)); if (isOrder(s)) o.orders++;
     const k = key(s);
     if (k && !o.buyers.has(k)) { o.buyers.add(k); if (stageRank(stages.get(k) ?? "") >= stageRank("raio_x")) o.advanced++; }
   }
@@ -222,7 +222,10 @@ export async function buildMarketingReport(client: Client, company: string) {
   const report = marketingReport({
     start, end,
     revenue: { cur: sum(week).revenue, prev: sum(prev).revenue },
-    origins: [...origins.values()].map((o) => ({ ...o, buyers: o.buyers.size })).sort((a, b) => b.revenue - a.revenue),
+    origins: [...origins.values()].map(({ byProduct, ...o }) => {
+      const top = [...byProduct.entries()].sort((a, b) => b[1] - a[1])[0];
+      return { ...o, buyers: o.buyers.size, product: o.label !== "sem origem" && top ? products.get(top[0])?.label : undefined };
+    }).sort((a, b) => b.revenue - a.revenue),
     invest: { week: total(allInvest.filter((i) => products.get(i.product_id)?.crm)), lastDate },
     content: {
       generated: generated.length, oldestGeneratedDays: oldest ? Math.floor((Date.now() - Date.parse(oldest)) / DAY) : null,

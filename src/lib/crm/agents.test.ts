@@ -98,7 +98,7 @@ describe("Marketing e monetização", () => {
     const r = marketingReport({
       start: "2026-11-25", end: "2026-12-01", revenue: { cur: 2000, prev: 1000 },
       origins: [
-        { label: "link raiox-youtube", orders: 4, revenue: 800, buyers: 4, advanced: 4 },
+        { label: "link raiox-youtube", product: "Raio X", orders: 4, revenue: 800, buyers: 4, advanced: 4 },
         { label: "sem origem", orders: 5, revenue: 900, buyers: 5, advanced: 1 },
         { label: "link B3ZKWF", orders: 10, revenue: 300, buyers: 10, advanced: 0 },
       ],
@@ -106,9 +106,9 @@ describe("Marketing e monetização", () => {
       content: { generated: 12, oldestGeneratedDays: 3, posted7: 0, postedTotal: 0, good: 0 },
     });
     expect(r.title).toBe("Marketing da semana 25/11 a 01/12");
-    expect(r.summary[0]).toContain("2 origens marcadas; a maior foi link raiox-youtube");
+    expect(r.summary[0]).toContain("2 origens marcadas; a maior foi link raiox-youtube (Raio X), com R$");
     expect(r.summary[2]).toContain("Postar os 12 carrosséis");
-    expect(r.body).toContain("foi link raiox-youtube (4 pessoas)");
+    expect(r.body).toContain("foi link raiox-youtube (Raio X): 4 pessoas");
     expect(r.body).toContain("45% do faturamento da semana veio sem origem");
     expect(r.body).toContain("nenhum lançamento");
   });

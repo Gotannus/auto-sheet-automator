@@ -119,9 +119,9 @@ export function growthReport(i: GrowthInput): Report {
   const rate = i.conversion60.entry ? Math.round((i.conversion60.reachedRaioX / i.conversion60.entry) * 100) : null;
   const actions: string[] = [];
   if (i.openLowTicket > 0)
-    actions.push(`Oferecer o Raio X a ${plural(i.openLowTicket, "pessoa que comprou", "pessoas que compraram")} produto de entrada nos últimos 30 dias e ainda não fez (coluna Low ticket do Pipeline).`);
+    actions.push(`Oferecer o Raio X a ${plural(i.openLowTicket, "pessoa que comprou", "pessoas que compraram")} produto de entrada nos últimos 30 dias e ainda não ${i.openLowTicket === 1 ? "fez" : "fizeram"} (coluna Low ticket do Pipeline).`);
   if (i.openRaioX > 0)
-    actions.push(`Chamar para a conversa da mentoria ${plural(i.openRaioX, "pessoa que fez", "pessoas que fizeram")} Raio X nos últimos 45 dias e ainda não aplicou (coluna Raio X do Pipeline).`);
+    actions.push(`Chamar para a conversa da mentoria ${plural(i.openRaioX, "pessoa que fez", "pessoas que fizeram")} Raio X nos últimos 45 dias e ainda não ${i.openRaioX === 1 ? "aplicou" : "aplicaram"} (coluna Raio X do Pipeline).`);
   if (i.newContacts.prev > 0 && i.newContacts.cur < i.newContacts.prev * 0.8)
     actions.push("Entraram menos contatos que na semana anterior: reforçar a captação (conteúdo com chamada para o grupo e para o produto de entrada).");
   if (i.buyers.cur === 0) actions.push("Ninguém comprou os produtos da mentoria na semana: rever a oferta de entrada e a chamada no grupo.");
@@ -130,7 +130,7 @@ export function growthReport(i: GrowthInput): Report {
     `Growth da semana ${brShort(i.start)} a ${brShort(i.end)}`,
     [
       `Semana: ${brl(i.revenue.cur)} em ${vendas(i.orders.cur)}${vs(i.revenue.cur, i.revenue.prev, "da semana anterior")}, ${plural(i.buyers.cur, "comprador", "compradores")} (${i.newBuyers} de primeira vez, ${i.returningBuyers} voltando).`,
-      `Avanço no funil: ${i.entrada.cur} compras de entrada, ${i.raioX.cur} Raio X, ${i.mentoria.cur} mentorias e ${plural(i.calls.cur, "call marcada", "calls marcadas")}.`,
+      `Avanço no funil: ${i.entrada.cur} compras de entrada, ${i.raioX.cur} Raio X, ${i.mentoria.cur} mentorias e ${plural(i.calls.cur, "call marcada", "calls marcadas")} por quem ainda não é mentorado.`,
     ],
     [
       `## Semana ${br(i.start)} a ${br(i.end)} (produtos da mentoria)`,
@@ -143,7 +143,7 @@ export function growthReport(i: GrowthInput): Report {
       `- Compras de entrada (low ticket e imersões): ${arrow(i.entrada)}.`,
       `- Raio X comprados: ${arrow(i.raioX)}.`,
       `- Mentorias vendidas: ${arrow(i.mentoria)}.`,
-      `- Calls de mentoria marcadas: ${arrow(i.calls)}.`,
+      `- Calls marcadas por quem ainda não é mentorado: ${arrow(i.calls)}.`,
       rate !== null ? `- De quem comprou entrada nos últimos 60 dias, ${rate}% já fez o Raio X (${i.conversion60.reachedRaioX} de ${i.conversion60.entry}).` : `- Ninguém comprou entrada nos últimos 60 dias.`,
       ``,
       `## Oportunidades paradas`,
@@ -209,7 +209,7 @@ export function grupoReport(i: GrupoInput): Report {
 export type MarketingInput = {
   start: string; end: string;
   revenue: Pair;
-  origins: { label: string; orders: number; revenue: number; buyers: number; advanced: number }[]; // semana
+  origins: { label: string; product?: string; orders: number; revenue: number; buyers: number; advanced: number }[]; // semana
   invest: { week: number; lastDate: string | null };
   content: { generated: number; oldestGeneratedDays: number | null; posted7: number; postedTotal: number; good: number };
 };
@@ -220,12 +220,13 @@ export function marketingReport(i: MarketingInput): Report {
   const known = i.origins.filter((o) => o.label !== "sem origem");
   const best = [...known].filter((o) => o.advanced > 0).sort((a, b) => b.advanced - a.advanced || b.revenue - a.revenue)[0];
   const investAge = i.invest.lastDate ? daysBetween(i.invest.lastDate, i.end) : null;
+  const name = (o: { label: string; product?: string }) => (o.product ? `${o.label} (${o.product})` : o.label);
   const actions: string[] = [];
   if (i.content.generated > 0)
     actions.push(`Postar os ${plural(i.content.generated, "carrossel que está", "carrosséis que estão")} em Gerados, em Conteúdos${i.content.oldestGeneratedDays ? ` (o mais antigo espera há ${plural(i.content.oldestGeneratedDays, "dia", "dias")})` : ""}.`);
   if (i.content.postedTotal > 0 && i.content.good === 0)
     actions.push("Marcar em Conteúdos os carrosséis que deram bom, para o gerador repetir o que funciona.");
-  if (best) actions.push(`A origem que mais levou gente ao Raio X ou à mentoria foi ${best.label} (${plural(best.advanced, "pessoa", "pessoas")}): colocar mais esforço nela.`);
+  if (best) actions.push(`A origem que mais levou gente ao Raio X ou à mentoria foi ${name(best)}: ${plural(best.advanced, "pessoa", "pessoas")}. Colocar mais esforço nela.`);
   if (unknown && total > 0 && unknown.revenue / total >= 0.3)
     actions.push(`${Math.round((unknown.revenue / total) * 100)}% do faturamento da semana veio sem origem marcada: usar link com src ou utm em cada canal.`);
   if (investAge === null || investAge > 3)
@@ -234,13 +235,13 @@ export function marketingReport(i: MarketingInput): Report {
   return finish(
     `Marketing da semana ${brShort(i.start)} a ${brShort(i.end)}`,
     [
-      `Semana: ${brl(i.revenue.cur)}${vs(i.revenue.cur, i.revenue.prev, "da semana anterior")} vindo de ${plural(known.length, "origem marcada", "origens marcadas")}${known[0] ? `; a maior foi ${known[0].label} (${brl(known[0].revenue)})` : ""}.`,
+      `Semana: ${brl(i.revenue.cur)}${vs(i.revenue.cur, i.revenue.prev, "da semana anterior")} vindo de ${plural(known.length, "origem marcada", "origens marcadas")}${known[0] ? `; a maior foi ${name(known[0])}, com ${brl(known[0].revenue)}` : ""}.`,
       `Conteúdo: ${plural(i.content.generated, "carrossel esperando", "carrosséis esperando")} para postar, ${i.content.posted7} postados na semana, ${i.content.good} marcados como deram bom.`,
     ],
     [
       `## De onde vieram as vendas (${br(i.start)} a ${br(i.end)}, produtos da mentoria)`,
       ...(i.origins.length
-        ? i.origins.slice(0, 8).map((o) => `- ${o.label}: ${brl(o.revenue)} em ${vendas(o.orders)}, ${plural(o.buyers, "comprador", "compradores")}, ${o.advanced} já no Raio X ou na mentoria.`)
+        ? i.origins.slice(0, 8).map((o) => `- ${name(o)}: ${brl(o.revenue)} em ${vendas(o.orders)}, ${plural(o.buyers, "comprador", "compradores")}, ${o.advanced} já no Raio X ou na mentoria.`)
         : [`- Nenhuma venda na semana.`]),
       ``,
       `## Anúncios`,
