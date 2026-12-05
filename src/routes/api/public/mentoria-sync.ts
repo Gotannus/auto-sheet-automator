@@ -22,8 +22,8 @@ export const Route = createFileRoute("/api/public/mentoria-sync")({
           const received = await ingestMentoria(supabaseAdmin, settings.company_id, parsed.data);
           await supabaseAdmin.from("crm_settings").update({ mentoria_last_received_at: new Date().toISOString(), mentoria_last_counts: received }).eq("company_id", settings.company_id);
           // Resumo do Agente Gestor sai sozinho a partir das 07:00 (uma vez por dia).
-          const { ensureGestorReport } = await import("@/lib/crm/crm2.functions");
-          await ensureGestorReport(supabaseAdmin, settings.company_id);
+          const { ensureAgentReports } = await import("@/lib/crm/crm2.functions");
+          await ensureAgentReports(supabaseAdmin, settings.company_id);
           return json({ ok: true, received });
         } catch (e) {
           console.error("[mentoria-sync]", e);

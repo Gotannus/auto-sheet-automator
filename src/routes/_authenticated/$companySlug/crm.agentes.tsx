@@ -7,7 +7,7 @@ import { Sparkles, TrendingUp, MessagesSquare, Megaphone, Wallet, Play } from "l
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { generateGestorReport, getCrmAgents } from "@/lib/crm/crm2.functions";
+import { generateAgentReport, getCrmAgents, type AgentId } from "@/lib/crm/crm2.functions";
 import { Empty, PageHeader, crmVar } from "@/components/crm/CrmParts";
 
 const aQuery = () => queryOptions({ queryKey: ["crm", "agents"], queryFn: () => getCrmAgents() });
@@ -38,18 +38,16 @@ function AgentsPage() {
   const [sel, setSel] = useState<string | null>(data.reports[0]?.id ?? null);
   const report = data.reports.find((r) => r.id === sel);
   const qc = useQueryClient();
-  const gen = useServerFn(generateGestorReport);
+  const gen = useServerFn(generateAgentReport);
   const genM = useMutation({
-    mutationFn: () => gen(),
-    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: ["crm", "agents"] }); setSel(r.id); toast.success("Relatório do dia pronto"); },
+    mutationFn: (agent: AgentId) => gen({ data: { agent } }),
+    onSuccess: async (r) => { await qc.invalidateQueries({ queryKey: ["crm", "agents"] }); setSel(r.id); toast.success("Relatório pronto"); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Não consegui gerar o relatório"),
   });
   return (
     <div className="space-y-6 p-6">
-      <PageHeader title="Agentes de IA" subtitle="Cada agente lê os dados do CRM, escreve um relatório e sugere ações.">
-        <Button onClick={() => genM.mutate()} disabled={genM.isPending}><Play className="h-4 w-4" />{genM.isPending ? "Gerando…" : "Gerar relatório de hoje"}</Button>
-      </PageHeader>
-      {data.reports.length === 0 && <Empty title="Nenhum relatório ainda">Clique em "Gerar relatório de hoje" para o Agente Gestor resumir as vendas, a agenda e o que fazer hoje. Os outros agentes entram na próxima etapa.</Empty>}
+      <PageHeader title="Agentes de IA" subtitle="Cada agente lê os dados do Hub, escreve um relatório e diz o que fazer. Rodam sozinhos a partir do horário de cada um (Brasília); o botão gera na hora." />
+      {data.reports.length === 0 && <Empty title="Nenhum relatório ainda">Os relatórios aparecem aqui assim que passar o horário de cada agente. Para ver agora, clique em "Gerar agora" no agente.</Empty>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {AGENTS.map((a) => {
           const last = data.reports.find((r) => r.agent === a.id);
@@ -61,7 +59,12 @@ function AgentsPage() {
                 <div className="min-w-0 flex-1"><CardTitle className="text-sm">{a.name}</CardTitle><CardDescription className="text-xs">{a.when}</CardDescription></div>
                 <Badge variant={last ? "default" : "outline"}>{last ? dt(last.created_at) : "aguardando"}</Badge>
               </CardHeader>
-              <CardContent className="text-sm">{last ? (<><div className="font-medium">{last.title}</div><ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{last.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></>) : <p className="text-muted-foreground">Sem relatório ainda.</p>}</CardContent>
+              <CardContent className="space-y-3 text-sm">
+                {last ? (<div><div className="font-medium">{last.title}</div><ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{last.summary.slice(0, 3).map((x, i) => <li key={i}>{x}</li>)}</ul></div>) : <p className="text-muted-foreground">Sem relatório ainda.</p>}
+                <Button size="sm" variant="outline" disabled={genM.isPending} onClick={(e) => { e.stopPropagation(); genM.mutate(a.id); }}>
+                  <Play className="h-4 w-4" />{genM.isPending && genM.variables === a.id ? "Gerando…" : "Gerar agora"}
+                </Button>
+              </CardContent>
             </Card>);
         })}
       </div>

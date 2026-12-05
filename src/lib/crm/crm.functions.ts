@@ -92,7 +92,7 @@ export async function loadSales(client: Client, company: string, start: string, 
       .eq("user_id", company).gte("sale_date", iso(start)).lte("sale_date", iso(end, true)).order("id").range(o, o + 999),
   );
 }
-async function loadInvest(client: Client, company: string, start: string, end: string) {
+export async function loadInvest(client: Client, company: string, start: string, end: string) {
   const [rows, taxes] = await Promise.all([
     pages<{ product_id: string; date: string; invest_manual: number | null }>((o) =>
       client.from("daily_manual_inputs").select("product_id,date,invest_manual").eq("user_id", company).gte("date", start).lte("date", end).order("id").range(o, o + 999)),

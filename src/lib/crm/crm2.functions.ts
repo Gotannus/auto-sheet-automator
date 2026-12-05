@@ -3,10 +3,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPaid, isPrincipal } from "@/lib/celetus/normalize";
-import { applicationChance, bookingWho, byEngagement, dropSessionsWithBooking, groupEngagement, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
+import { applicationChance, bookingWho, dropSessionsWithBooking, isActiveMentorship, isOpenApplication, normalizeEmail, normalizePhone } from "./model";
 import { agendaLabel, crmPeriodSchema, crmRange, ctx, dayAgenda, isOrder, loadProducts, loadSales, pages, recentMentoriaContacts, saleRevenue } from "./crm.functions";
 import { dateShift, saoPauloDate } from "@/lib/business/model";
 import { gestorReport } from "./gestor";
+import { lastDue } from "./agents";
+import { buildFinanceiroReport, buildGrowthReport, buildGrupoReport, buildMarketingReport, loadGroups } from "./agents.build";
 import { parseIntake, safePageUrl, type BookingKind } from "./intake";
 
 const DAY = 86400000;
@@ -109,30 +111,7 @@ export const getCrmGroups = createServerFn({ method: "GET" })
   .inputValidator((i: unknown) => z.object({ group: z.string().uuid().optional(), days: z.enum(["30", "60", "90", "nunca"]).optional() }).parse(i))
   .handler(async ({ data, context }) => {
     const { client, company } = await ctx(context);
-    const { data: groups } = await client.from("crm_groups").select("id,name,link,last_import_at,created_at").eq("company_id", company).order("name");
-    const members = await pages<{ id: string; group_id: string; contact_id: string | null; display_name: string | null; phone: string | null; joined_at: string | null; left_at: string | null; messages: number; last_message_at: string | null }>((o) =>
-      client.from("crm_group_members").select("id,group_id,contact_id,display_name,phone,joined_at,left_at,messages,last_message_at").eq("company_id", company).order("id").range(o, o + 999));
-    const cids = [...new Set(members.map((m) => m.contact_id).filter(Boolean))] as string[];
-    const purchases = new Map<string, number>();
-    for (let i = 0; i < cids.length; i += 150) {
-      const { data: cs } = await client.from("crm_contacts").select("id,purchases").eq("company_id", company).in("id", cids.slice(i, i + 150));
-      for (const c of cs ?? []) purchases.set(c.id, c.purchases);
-    }
-    const now = Date.now();
-    // Engajamento nos 30 dias até a última importação (a conversa exportada é uma foto daquele momento).
-    const countMsgs = async (groupId: string, from: number, to: number) => {
-      const { count } = await client.from("crm_group_messages").select("id", { count: "exact", head: true })
-        .eq("company_id", company).eq("group_id", groupId).gt("sent_at", new Date(from).toISOString()).lte("sent_at", new Date(to).toISOString());
-      return count ?? 0;
-    };
-    const cards = (await Promise.all((groups ?? []).map(async (g) => {
-      const ref = g.last_import_at ? Math.min(now, Date.parse(g.last_import_at)) : now;
-      const ms = members.filter((m) => m.group_id === g.id && !m.left_at);
-      const talkers30 = ms.filter((m) => m.last_message_at && Date.parse(m.last_message_at) > ref - 30 * DAY).length;
-      const [msgs30, msgsPrev30] = await Promise.all([countMsgs(g.id, ref - 30 * DAY, ref), countMsgs(g.id, ref - 60 * DAY, ref - 30 * DAY)]);
-      const act = { members: ms.length, talkers30, msgs30, msgsPrev30 };
-      return { ...g, ...act, ...groupEngagement(act) };
-    }))).sort(byEngagement);
+    const { cards, members, purchases, now } = await loadGroups(client, company);
     const topId = cards[0] && cards[0].talkers30 + cards[0].msgs30 > 0 ? cards[0].id : null;
     const groupId = data.group ?? cards[0]?.id;
     const days = data.days ?? "60";
@@ -192,34 +171,49 @@ export const getCrmAgents = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { client, company } = await ctx(context);
-    await ensureGestorReport(client, company);
+    await ensureAgentReports(client, company);
     const { data } = await client.from("crm_agent_reports").select("*").eq("company_id", company).order("created_at", { ascending: false }).limit(100);
     return { reports: (data ?? []).map((r) => ({ ...r, summary: (Array.isArray(r.summary) ? r.summary : []) as string[] })) };
   });
 
-/** Agente Gestor sob demanda: monta o resumo do dia com os números do CRM e guarda. */
-export const generateGestorReport = createServerFn({ method: "POST" })
+export const AGENT_IDS = ["gestor", "financeiro", "growth", "grupo", "marketing"] as const;
+export type AgentId = (typeof AGENT_IDS)[number];
+/** Horário de cada agente (São Paulo). Semanal tem weekday (0 = domingo). */
+const AGENT_SCHEDULE: Record<AgentId, { hour: number; minute?: number; weekday?: number }> = {
+  gestor: { hour: 7 }, financeiro: { hour: 7, minute: 30 }, growth: { hour: 8, weekday: 1 }, grupo: { hour: 22 }, marketing: { hour: 9, weekday: 3 },
+};
+const AGENT_BUILD: Record<AgentId, (client: Client, company: string) => Promise<{ id: string }>> = {
+  gestor: (c, co) => buildGestorReport(c, co), financeiro: buildFinanceiroReport, growth: buildGrowthReport, grupo: buildGrupoReport, marketing: buildMarketingReport,
+};
+
+/** Gera na hora o relatório de um agente (botão "Gerar agora"). */
+export const generateAgentReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((i: unknown) => z.object({ agent: z.enum(AGENT_IDS) }).parse(i))
+  .handler(async ({ data, context }) => {
     const { client, company } = await ctx(context);
-    return buildGestorReport(client, company);
+    return AGENT_BUILD[data.agent](client, company);
   });
 
-const spHour = (d = new Date()) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(d));
 /**
- * Agente Gestor automático: a partir das 07:00 (São Paulo), se ainda não há resumo de hoje, monta e
- * guarda. Roda quando o Mentoria Tannus manda dados e quando alguém abre o CRM. Nunca lança erro.
+ * Agentes automáticos: cada um roda quando já passou do horário dele e ainda não há relatório
+ * depois desse horário (Gestor 07:00, Financeiro 07:30, Grupo 22:00 todo dia; Growth segunda 08:00;
+ * Marketing quarta 09:00). Roda quando o Mentoria Tannus manda dados e quando alguém abre os
+ * Agentes. Nunca lança erro.
  */
-export async function ensureGestorReport(client: Client, company: string) {
+export async function ensureAgentReports(client: Client, company: string, now = new Date()) {
   try {
-    if (spHour() < 7) return null;
-    const { data } = await client.from("crm_agent_reports").select("id").eq("company_id", company).eq("agent", "gestor")
-      .gte("created_at", `${saoPauloDate()}T00:00:00-03:00`).limit(1);
-    if (data?.length) return null;
-    return await buildGestorReport(client, company);
+    const { data } = await client.from("crm_agent_reports").select("agent,created_at").eq("company_id", company)
+      .gte("created_at", new Date(now.getTime() - 8 * DAY).toISOString()).limit(500);
+    const due = AGENT_IDS.filter((a) => {
+      const t = lastDue(now, AGENT_SCHEDULE[a]).getTime();
+      return !(data ?? []).some((r) => r.agent === a && Date.parse(r.created_at) >= t);
+    });
+    await Promise.all(due.map((a) => AGENT_BUILD[a](client, company).catch((e) => console.error(`[crm] agente ${a}`, e))));
+    return due;
   } catch (e) {
-    console.error("[crm] gestor automático", e);
-    return null;
+    console.error("[crm] agentes automáticos", e);
+    return [];
   }
 }
 
