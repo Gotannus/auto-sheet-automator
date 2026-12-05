@@ -39,3 +39,33 @@ describe("whatsapp parser", () => {
     expect(aggregateMembers({ messages: [], events: [] }, ["Carla", "+55 11 98770-4512"])).toHaveLength(2);
   });
 });
+
+describe("exportação feita por ferramenta do navegador (mês primeiro, AM/PM)", () => {
+  const raw = [
+    "As mensagens e as ligações são protegidas com a criptografia de ponta a ponta.",
+    "[11/30/26, 12:41:20 AM] Você: Links do grupo",
+    "segunda linha",
+    "[11/30/26, 7:45:37 AM] - +55 47 9632-6577 saíram",
+    "[11/30/26, 8:00:00 AM] - +55 11 98888-7777 entraram usando o link de convite",
+    "[12/1/26, 1:05:10 PM] - Ana Mentorada mudou as configurações: somente admins podem enviar mensagens",
+    "[12/1/26, 1:06:00 PM] - [Notificação do sistema]",
+    "[12/2/26, 8:48:44 PM] +55 21 98267-3050: Valeu, muito top.",
+  ].join("\n");
+  it("lê a data no formato americano e as linhas do sistema", () => {
+    const p = parseWhatsApp(raw);
+    expect(p.messages.map((m) => m.at)).toEqual(["2026-11-30T00:41:20-03:00", "2026-12-02T20:48:44-03:00"]);
+    expect(p.messages[0]!.text).toBe("Links do grupo\nsegunda linha");
+    expect(p.events).toEqual([
+      { at: "2026-11-30T07:45:37-03:00", type: "leave", who: "+55 47 9632-6577" },
+      { at: "2026-11-30T08:00:00-03:00", type: "join", who: "+55 11 98888-7777" },
+    ]);
+  });
+  it("\"Você\" não vira membro do grupo", () => {
+    const agg = aggregateMembers(parseWhatsApp(raw));
+    expect(agg.map((a) => a.name).sort()).toEqual(["+55 11 98888-7777", "+55 21 98267-3050", "+55 47 9632-6577"]);
+  });
+  it("data brasileira continua dia primeiro", () => {
+    const p = parseWhatsApp("[02/12/2026, 14:05:33] Ana: oi\n[01/12/2026, 09:00:00] Bia: olá");
+    expect(p.messages.map((m) => m.at)).toEqual(["2026-12-02T14:05:33-03:00", "2026-12-01T09:00:00-03:00"]);
+  });
+});

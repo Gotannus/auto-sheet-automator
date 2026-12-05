@@ -1,4 +1,5 @@
-// Pure parser for WhatsApp "Export chat" files (Android and iOS, PT and EN).
+// Pure parser for WhatsApp "Export chat" files (Android and iOS, PT and EN), and for exports made by
+// browser tools ("[11/30/26, 7:45:37 AM] - +55 ... saíram"), which write the date month first.
 import { normalizePhone } from "./model";
 
 export type WaMessage = { at: string; author: string; text: string };
@@ -26,9 +27,12 @@ export function systemEvent(text: string): { type: "join" | "leave"; who: string
   const t = text.replace(INVIS, "").trim().replace(/\.$/, "");
   let m: RegExpMatchArray | null;
   if ((m = t.match(/^(.+?) entrou usando o link/i)) || (m = t.match(/^(.+?) joined using/i))) return { type: "join", who: [m[1]!] };
+  if ((m = t.match(/^(.+?) entraram usando o link/i))) return { type: "join", who: splitNames(m[1]!) };
   if ((m = t.match(/^(.+?) entrou$/i)) || (m = t.match(/^(.+?) joined$/i))) return { type: "join", who: [m[1]!] };
+  if ((m = t.match(/^(.+?) entraram$/i))) return { type: "join", who: splitNames(m[1]!) };
   if ((m = t.match(/^.+? adicionou (.+)$/i)) || (m = t.match(/^.+? added (.+)$/i))) return { type: "join", who: splitNames(m[1]!) };
   if ((m = t.match(/^(.+?) saiu$/i)) || (m = t.match(/^(.+?) left$/i))) return { type: "leave", who: [m[1]!] };
+  if ((m = t.match(/^(.+?) sa[ií]ram$/i))) return { type: "leave", who: splitNames(m[1]!) };
   if ((m = t.match(/^.+? removeu (.+)$/i)) || (m = t.match(/^.+? removed (.+)$/i))) return { type: "leave", who: splitNames(m[1]!) };
   return null;
 }
@@ -40,24 +44,29 @@ export function parseWhatsApp(raw: string): WaParsed {
     const ev = systemEvent(body);
     if (ev) for (const who of ev.who) if (!SELF.test(who)) events.push({ at, type: ev.type, who: who.replace(INVIS, "").trim() });
   };
-  for (const lineRaw of raw.replace(/\r\n?/g, "\n").split("\n")) {
-    const line = lineRaw.replace(/^[\u200e\ufeff]+/, "");
-    const m = line.match(IOS) ?? line.match(ANDROID);
-    if (!m) { if (last && line.trim()) last.text += `\n${line.replace(INVIS, "")}`; continue; }
-    const at = toIso(m[1]!, m[2]!, m[3]!, m[4]!, m[5]!, m[6], m[7]);
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/^[‎﻿]+/, ""));
+  const heads = lines.map((l) => l.match(IOS) ?? l.match(ANDROID));
+  // Dia primeiro (Brasil), a não ser que o arquivo mostre o contrário (segundo número acima de 12).
+  const dayFirst = heads.some((h) => h && Number(h[1]) > 12) || !heads.some((h) => h && Number(h[2]) > 12);
+  lines.forEach((line, i) => {
+    const m = heads[i];
+    if (!m) { if (last && line.trim()) last.text += `\n${line.replace(INVIS, "")}`; return; }
+    const at = dayFirst ? toIso(m[1]!, m[2]!, m[3]!, m[4]!, m[5]!, m[6], m[7]) : toIso(m[2]!, m[1]!, m[3]!, m[4]!, m[5]!, m[6], m[7]);
     const rest = m[8]!;
-    const sep = rest.indexOf(": ");
     last = null;
-    if (sep < 0) { pushSystem(at, rest); continue; }
+    // Ferramentas de exportação escrevem as linhas do sistema como "[data] - texto".
+    if (line.startsWith("[") && /^[-–]\s/.test(rest)) { pushSystem(at, rest.replace(/^[-–]\s+/, "")); return; }
+    const sep = rest.indexOf(": ");
+    if (sep < 0) { pushSystem(at, rest); return; }
     const author = rest.slice(0, sep).replace(INVIS, "").trim();
     const body = rest.slice(sep + 2);
-    // iOS writes system lines as "<group>: \u200e<event>".
-    if (/^\s*\u200e/.test(body) && systemEvent(body)) { pushSystem(at, body); continue; }
+    // iOS writes system lines as "<group>: ‎<event>".
+    if (/^\s*‎/.test(body) && systemEvent(body)) { pushSystem(at, body); return; }
     const text = body.replace(INVIS, "").trim();
-    if (!text) continue;
+    if (!text) return;
     last = { at, author, text };
     messages.push(last);
-  }
+  });
   return { messages, events };
 }
 
@@ -96,6 +105,7 @@ export function aggregateMembers(p: WaParsed, participants: string[] = []) {
     else if (!a.leftAt || e.at > a.leftAt) a.leftAt = e.at;
   }
   for (const msg of p.messages) {
+    if (SELF.test(msg.author)) continue; // "Você" é o dono do celular que exportou, não um membro.
     const a = get(msg.author);
     a.messages++;
     if (!a.lastMessageAt || msg.at > a.lastMessageAt) a.lastMessageAt = msg.at;
