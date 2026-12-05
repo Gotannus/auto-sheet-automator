@@ -241,7 +241,7 @@ export function marketingReport(i: MarketingInput): Report {
     [
       `## De onde vieram as vendas (${br(i.start)} a ${br(i.end)}, produtos da mentoria)`,
       ...(i.origins.length
-        ? i.origins.slice(0, 8).map((o) => `- ${name(o)}: ${brl(o.revenue)} em ${vendas(o.orders)}, ${plural(o.buyers, "comprador", "compradores")}, ${o.advanced} já no Raio X ou na mentoria.`)
+        ? i.origins.slice(0, 8).map((o) => `- ${name(o)}: ${brl(o.revenue)}, ${plural(o.buyers, "comprador", "compradores")}, ${o.advanced} já no Raio X ou na mentoria.`)
         : [`- Nenhuma venda na semana.`]),
       ``,
       `## Anúncios`,
