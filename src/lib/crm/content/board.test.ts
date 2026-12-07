@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { cleanInstagramUrl, movePatch, sortForColumn } from "./board";
+import { cleanInstagramUrl, movePatch, postingPlan, sortForColumn } from "./board";
 import { normalizeResult } from "./carousel";
 import { richSegments } from "./slides";
 
@@ -17,6 +17,29 @@ describe("quadro de conteúdos", () => {
       { id: "b", status: "postado", created_at: "2026-11-01T00:00:00Z", posted_at: "2026-12-02T10:00:00Z" },
     ];
     expect(sortForColumn(rows).map((r) => r.id)).toEqual(["b", "a"]);
+  });
+  it("ordena Gerados na ordem da fila: opções 1 das calls mais antigas primeiro", () => {
+    const rows = [
+      { id: "novo1", status: "gerado", option_index: 1, created_at: "2026-12-05T00:00:00Z", posted_at: null },
+      { id: "velho2", status: "gerado", option_index: 2, created_at: "2026-12-01T00:00:00Z", posted_at: null },
+      { id: "velho1", status: "gerado", option_index: 1, created_at: "2026-12-01T00:00:00Z", posted_at: null },
+    ];
+    expect(sortForColumn(rows).map((r) => r.id)).toEqual(["velho1", "novo1", "velho2"]);
+  });
+  it("agenda 1 carrossel às 8h e 1 às 20h e reconhece o que já foi postado hoje", () => {
+    const rows = [
+      { id: "feito", status: "postado", option_index: 1, created_at: "2026-12-01T00:00:00Z", posted_at: "2026-12-07T11:10:00Z" }, // 8h10 em SP
+      { id: "a", status: "gerado", option_index: 1, created_at: "2026-12-02T00:00:00Z", posted_at: null },
+      { id: "b", status: "gerado", option_index: 1, created_at: "2026-12-03T00:00:00Z", posted_at: null },
+      { id: "c", status: "gerado", option_index: 2, created_at: "2026-12-02T00:00:00Z", posted_at: null },
+    ];
+    const plan = postingPlan(rows, new Date("2026-12-07T22:00:00Z")); // 19h em SP
+    expect(plan.map((p) => `${p.dayLabel} ${p.slot.hour}h ${p.posted?.id ?? p.next?.id ?? "-"}`)).toEqual(["Hoje 8h feito", "Hoje 20h a", "Amanhã 8h b", "Amanhã 20h c"]);
+    expect(plan[1]!.at).toBe("2026-12-07T23:00:00.000Z");
+    expect(plan.some((p) => p.late)).toBe(false);
+    const tarde = postingPlan(rows.slice(1), new Date("2026-12-07T15:00:00Z")); // meio-dia, manhã sem post
+    expect(tarde[0]!.late).toBe(true);
+    expect(tarde[0]!.next?.id).toBe("a");
   });
   it("aceita só link de post do Instagram", () => {
     expect(cleanInstagramUrl("instagram.com/p/DfD2SiiDdNJ/?igsh=x")).toBe("https://instagram.com/p/DfD2SiiDdNJ/");

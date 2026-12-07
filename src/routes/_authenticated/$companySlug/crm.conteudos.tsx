@@ -3,11 +3,11 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, Link2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, CheckCircle2, Link2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listCrmContent, moveCrmContent } from "@/lib/crm/content.functions";
-import { CONTENT_COLUMNS, CONTENT_STATUSES, sortForColumn, type ContentStatus } from "@/lib/crm/content/board";
+import { CONTENT_COLUMNS, CONTENT_STATUSES, POST_SLOTS, postingPlan, sortForColumn, type ContentStatus, type PlanSlot } from "@/lib/crm/content/board";
 import { ContentSheet, FORMAT_LABEL, type ContentCard } from "@/components/crm/ContentSheet";
 import { Empty, PageHeader, crmVar, fmtDate } from "@/components/crm/CrmParts";
 
@@ -41,6 +41,39 @@ function Cover({ card }: { card: ContentCard }) {
   return <img src={src} alt="" className="block aspect-[4/5] w-full rounded-md object-cover" draggable={false} />;
 }
 
+const slotTime = (h: number) => `${h}h`;
+
+/** Agenda padrão: 1 carrossel de manhã e 1 à noite, com o próximo da fila em cada horário. */
+function PostingPlan({ plan, onOpen }: { plan: PlanSlot<ContentCard>[]; onOpen: (id: string) => void }) {
+  return (
+    <section aria-label="Agenda de postagem" className="rounded-xl border bg-card p-3">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><CalendarClock className="h-4 w-4" aria-hidden />Agenda de postagem</h2>
+        <span className="text-xs text-muted-foreground">Padrão: 1 carrossel por horário, {POST_SLOTS.map((s) => `${s.label.toLowerCase()} às ${slotTime(s.hour)}`).join(" e ")}</span>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        {plan.map((p) => {
+          const card = p.posted ?? p.next;
+          return (
+            <button key={`${p.day}-${p.slot.key}`} type="button" disabled={!card} onClick={() => card && onOpen(card.id)}
+              className={`rounded-lg border p-2 text-left text-sm transition enabled:hover:border-primary/50 ${p.late ? "border-amber-500/60" : ""}`}>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold">{p.dayLabel} · {slotTime(p.slot.hour)}</span>
+                {p.posted ? <span className="flex items-center gap-1 text-emerald-600"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden />Postado</span>
+                  : p.late ? <span className="text-amber-600">Atrasado</span>
+                  : <span className="text-muted-foreground">{p.slot.label}</span>}
+              </div>
+              <div className={`mt-1 line-clamp-2 leading-snug ${p.posted ? "text-muted-foreground" : "font-medium"}`}>
+                {card ? card.conceito : "Sem carrossel na fila"}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function ContentPage() {
   const { data } = useQuery(contentQuery());
   const move = useServerFn(moveCrmContent);
@@ -65,6 +98,8 @@ function ContentPage() {
 
   const columns = useMemo(() => CONTENT_STATUSES.map((st) => ({ st, rows: sortForColumn(cards.filter((c) => c.status === st)) })), [cards]);
   const current = cards.find((c) => c.id === open) ?? null;
+  const plan = useMemo(() => postingPlan(cards), [cards]);
+  const slotOf = useMemo(() => new Map(plan.filter((p) => p.next).map((p) => [p.next!.id, `${p.dayLabel.toLowerCase()} ${slotTime(p.slot.hour)}`])), [plan]);
 
   const drop = (st: ContentStatus, id: string) => {
     setOver(null);
@@ -79,6 +114,8 @@ function ContentPage() {
       {cards.length === 0 ? (
         <Empty title="Nenhum carrossel ainda">Depois de cada mentoria ou Raio X gravado no Zoom com transcrição, o Claude escreve 2 opções de carrossel no seu estilo e elas aparecem aqui em Gerados.</Empty>
       ) : (
+        <>
+        <PostingPlan plan={plan} onOpen={setOpen} />
         <div className="flex gap-3 overflow-x-auto pb-4">
           {columns.map(({ st, rows }) => {
             const meta = CONTENT_COLUMNS[st];
@@ -119,6 +156,7 @@ function ContentPage() {
                             {c.call_kind ?? "mentoria"}{c.recorded_at ? ` · ${fmtDate(c.recorded_at)}` : ""}
                             {(st === "postado" || st === "deu_bom") && c.posted_at ? ` · postado ${fmtDate(c.posted_at)}` : ""}
                           </div>
+                          {st === "gerado" && slotOf.has(c.id) && <div className="text-[11px] font-medium text-primary">Postar {slotOf.get(c.id)}</div>}
                         </div>
                       </div>
                     </button>
@@ -129,6 +167,7 @@ function ContentPage() {
             );
           })}
         </div>
+        </>
       )}
       <ContentSheet card={current} onClose={() => setOpen(null)} />
     </div>
