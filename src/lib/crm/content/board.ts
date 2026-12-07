@@ -28,7 +28,7 @@ export function sortForColumn<T extends { status: string; created_at: string; po
 
 /**
  * Padrão de postagem: 1 carrossel de manhã e 1 à noite, no horário de São Paulo.
- * Um post feito antes das 14h ocupa o horário da manhã; depois, o da noite.
+ * Um post feito antes das 14h ocupa o horário da manhã; depois, o da noite. Dois posts no mesmo período cumprem o dia.
  * Why: o dono definiu esse ritmo em 07/12/2026 ("1 cedo e 1 a noite").
  */
 export const POST_SLOTS = [
@@ -63,13 +63,17 @@ export type PlanSlot<T> = {
 export function postingPlan<T extends { id: string; status: string; created_at: string; posted_at: string | null; option_index?: number }>(rows: T[], now = new Date(), count = 4): PlanSlot<T>[] {
   const nowMs = now.getTime();
   const today = spDay(nowMs);
+  // Cada post ocupa o horário do seu período; se ele já estiver ocupado, ocupa o outro horário livre do mesmo dia.
   const postedIn = new Map<string, T>();
-  for (const r of rows) {
-    if ((r.status !== "postado" && r.status !== "deu_bom") || !r.posted_at) continue;
-    const ms = Date.parse(r.posted_at);
-    if (!ms) continue;
-    const k = `${spDay(ms)}|${spHour(ms) < SLOT_CUT_HOUR ? "manha" : "noite"}`;
-    if (!postedIn.has(k)) postedIn.set(k, r);
+  const posts = rows
+    .filter((r) => (r.status === "postado" || r.status === "deu_bom") && r.posted_at && Date.parse(r.posted_at))
+    .sort((a, b) => Date.parse(a.posted_at!) - Date.parse(b.posted_at!));
+  for (const r of posts) {
+    const ms = Date.parse(r.posted_at!);
+    const day = spDay(ms);
+    const own = spHour(ms) < SLOT_CUT_HOUR ? "manha" : "noite";
+    const key = [own, ...POST_SLOTS.map((s) => s.key).filter((k) => k !== own)].find((k) => !postedIn.has(`${day}|${k}`));
+    if (key) postedIn.set(`${day}|${key}`, r);
   }
   const queue = queueOrder(rows.filter((r) => r.status === "gerado"));
   const out: PlanSlot<T>[] = [];
