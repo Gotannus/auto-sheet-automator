@@ -39,7 +39,8 @@ describe("quadro de conteúdos", () => {
     expect(plan.some((p) => p.late)).toBe(false);
     const tarde = postingPlan(rows.slice(1), new Date("2026-12-07T15:00:00Z")); // meio-dia, manhã sem post
     expect(tarde[0]!.late).toBe(true);
-    expect(tarde[0]!.next?.id).toBe("a");  });
+    expect(tarde[0]!.next?.id).toBe("a");
+  });
   it("dois posts na mesma noite cumprem os dois horários do dia", () => {
     const rows = [
       { id: "p1", status: "postado", option_index: 1, created_at: "2026-12-01T00:00:00Z", posted_at: "2026-12-07T21:45:00Z" },
