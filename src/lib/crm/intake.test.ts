@@ -17,3 +17,13 @@ describe("intake do agendamento (formato do Mentoria)", () => {
     expect(safePageUrl("  ")).toBeNull();
   });
 });
+
+describe("Raio X em 2 encontros", () => {
+  test("lê a linha do encontro sem perder o resto", () => {
+    const p = parseIntake("Tipo: Raio X\nEncontro: 2 de 2\nWhatsApp: 11999999999\nProblema: Vendas caíram");
+    expect(p.kind).toBe("raio_x");
+    expect(p.meeting).toBe("2 de 2");
+    expect(p.phone).toBe("11999999999");
+    expect(p.text).toBe("Vendas caíram");
+  });
+});

@@ -13,6 +13,8 @@ export type BookingIntake = {
   origin: string | null;
   /** Problema (Raio X) ou recado (mentoria). */
   text: string | null;
+  /** Raio X em 2 encontros de 1 hora: "1 de 2" ou "2 de 2". */
+  meeting?: string;
 };
 
 /** Opções de "Como você chegou até o Rodrigo?" na página do Raio X. */
@@ -32,9 +34,12 @@ export function intakeNotes(i: {
   salesPage?: string | null;
   origin?: string | null;
   text?: string | null;
+  meeting?: string | null;
 }): string | null {
   const lines: string[] = [];
   if (i.kind === "raio_x") lines.push("Tipo: Raio X");
+  const meeting = i.meeting?.trim();
+  if (meeting) lines.push(`Encontro: ${meeting}`);
   const phone = i.phone?.trim();
   if (phone) lines.push(`WhatsApp: ${phone}`);
   const page = i.salesPage?.trim().replace(/\s+/g, "");
@@ -58,6 +63,11 @@ export function parseIntake(notes: string | null | undefined): BookingIntake {
     const l = lines[i].trim();
     if (/^tipo:\s*raio[\s-]*x$/i.test(l)) {
       out.kind = "raio_x";
+      continue;
+    }
+    const meeting = l.match(/^encontro:\s*(.+)$/i);
+    if (meeting) {
+      out.meeting = meeting[1].trim();
       continue;
     }
     const phone = l.match(/^whatsapp:\s*(.+)$/i);
