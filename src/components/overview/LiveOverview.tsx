@@ -14,6 +14,7 @@ import { ArrowUpRight, RefreshCw } from "lucide-react";
 import type { AdminOverviewResult } from "@/lib/celetus/admin-overview.functions";
 import { companyPath } from "@/lib/celetus/workspaces";
 import { buyerFirstName, shortProductName } from "@/lib/celetus/display-name";
+import { ProductRanking } from "@/components/overview/ProductRanking";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -50,7 +51,8 @@ export type LiveOverviewProps = {
   linkCompanies?: boolean;
 };
 
-const SHORT_KEY = "gotannus_short_names";
+// Discreet mode (short names, sensitive words hidden) for screen sharing; off by default.
+const SHORT_KEY = "gotannus_discreet_names";
 const brl = (v: number) =>
   v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 2 });
 // Axis ticks stay short so they never wrap on a phone ("1,8k", "450").
@@ -115,6 +117,7 @@ function Kpi({
   tone,
   reduced,
   loading,
+  hint,
 }: {
   label: string;
   value: number;
@@ -122,6 +125,7 @@ function Kpi({
   tone?: string;
   reduced: boolean;
   loading: boolean;
+  hint?: ReactNode;
 }) {
   const v = useCountUp(value, reduced);
   return (
@@ -134,7 +138,20 @@ function Kpi({
           {format(v)}
         </div>
       )}
+      {!loading && hint && <div className="mt-1 text-[11px] text-zinc-400 tabular-nums truncate">{hint}</div>}
     </div>
+  );
+}
+
+/** "+12%" green / "−8%" red / "=" grey, comparing now against before. */
+function Delta({ now, before }: { now: number; before: number }) {
+  if (before <= 0) return now > 0 ? <span className="text-emerald-300">novo</span> : <span>—</span>;
+  const d = now / before - 1;
+  if (Math.abs(d) < 0.005) return <span className="text-zinc-300">=</span>;
+  return (
+    <span className={d > 0 ? "text-emerald-300" : "text-rose-300"}>
+      {d > 0 ? "▲" : "▼"} {Math.abs(d * 100).toFixed(0)}%
+    </span>
   );
 }
 
@@ -143,7 +160,7 @@ const darkField = "border-white/10 bg-zinc-900/60 text-zinc-100";
 export function LiveOverview(p: LiveOverviewProps) {
   const reduced = useReducedMotion();
   const now = useNow(1000);
-  const [shortNames, setShortNames] = useState(true);
+  const [shortNames, setShortNames] = useState(false);
   useEffect(() => {
     const s = localStorage.getItem(SHORT_KEY);
     if (s != null) setShortNames(s === "1");
@@ -187,6 +204,21 @@ export function LiveOverview(p: LiveOverviewProps) {
   }, [data, chartMode, singleDay, lastHour]);
 
   // Today so far vs. the 2-day average up to the same hour.
+  // Today vs. yesterday up to the same hour (single-day views only).
+  const vsYesterday = useMemo(() => {
+    const y = data?.compare?.yesterday;
+    if (!singleDay || !y?.length || !data) return null;
+    const upTo = (arr: { revenue: number; sales: number }[], key: "revenue" | "sales") =>
+      arr.slice(0, lastHour + 1).reduce((t, p) => t + p[key], 0);
+    return {
+      revenue: upTo(data.series, "revenue"),
+      prevRevenue: upTo(y, "revenue"),
+      sales: upTo(data.series, "sales"),
+      prevSales: upTo(y, "sales"),
+      label: isToday ? `ontem até ${String(lastHour).padStart(2, "0")}h` : "dia anterior",
+    };
+  }, [data, singleDay, lastHour, isToday]);
+
   const pace = useMemo(() => {
     const avg = data?.compare?.avg;
     if (!singleDay || !avg?.length || !data) return null;
@@ -276,7 +308,7 @@ export function LiveOverview(p: LiveOverviewProps) {
             </Button>
             <label className="ml-auto sm:ml-2 flex items-center gap-2 text-xs text-zinc-400 whitespace-nowrap">
               <span>
-                Nomes <span className="hidden min-[360px]:inline">curtos</span>
+                Modo <span className="hidden min-[360px]:inline">discreto</span>
               </span>
               <Switch
                 checked={shortNames}
@@ -316,7 +348,21 @@ export function LiveOverview(p: LiveOverviewProps) {
 
         <section className="space-y-2">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-            <Kpi label="Faturamento" value={totals?.revenue ?? 0} format={brl} reduced={reduced} loading={loading} />
+            <Kpi
+              label="Faturamento"
+              value={totals?.revenue ?? 0}
+              format={brl}
+              reduced={reduced}
+              loading={loading}
+              hint={
+                vsYesterday && (
+                  <>
+                    <Delta now={vsYesterday.revenue} before={vsYesterday.prevRevenue} /> vs {vsYesterday.label}
+                    <span className="hidden sm:inline"> ({brl(vsYesterday.prevRevenue)})</span>
+                  </>
+                )
+              }
+            />
             <Kpi
               label="Lucro"
               value={totals?.profit ?? 0}
@@ -344,11 +390,18 @@ export function LiveOverview(p: LiveOverviewProps) {
           </div>
           <div className="text-xs text-zinc-400 tabular-nums px-1">
             {totals ? `${int(totals.sales)} vendas · ${int(totals.principal_qty)}P / ${int(totals.ob_qty)}B` : " "}
+            {vsYesterday && (
+              <>
+                {" · "}
+                {vsYesterday.label}: {int(vsYesterday.prevSales)} vendas{" "}
+                <Delta now={vsYesterday.sales} before={vsYesterday.prevSales} />
+              </>
+            )}
           </div>
         </section>
 
-        {/* Phone order: chart, live feed, companies. Desktop: feed in the right column. */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-4">
+        {/* Phone order: chart, products, live feed, companies. Desktop: feed in the right column. */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr] gap-4">
           <section className="lg:col-span-2 lg:col-start-1 lg:row-start-1 min-w-0 rounded-2xl border border-white/5 bg-zinc-900/60 p-4">
             <div className="flex items-center justify-between gap-2 mb-3">
               <div className="min-w-0">
@@ -465,7 +518,16 @@ export function LiveOverview(p: LiveOverviewProps) {
             )}
           </section>
 
-          <section className="lg:col-start-3 lg:row-start-1 lg:row-span-2 space-y-2 min-w-0">
+          <div className="lg:col-span-2 lg:col-start-1 lg:row-start-2 min-w-0">
+            <ProductRanking
+              products={data?.products}
+              nameOf={nameOf}
+              compareLabel={vsYesterday ? vsYesterday.label.replace(/^./, (c) => c.toUpperCase()) : null}
+              loading={loading}
+            />
+          </div>
+
+          <section className="lg:col-start-3 lg:row-start-1 lg:row-span-3 space-y-2 min-w-0">
             <div className="flex items-center justify-between gap-2 px-1">
               <h2 className="text-xs uppercase tracking-wider text-zinc-400">Vendas ao vivo</h2>
               {data && data.companies.length > 0 && (
@@ -545,7 +607,7 @@ export function LiveOverview(p: LiveOverviewProps) {
             </div>
           </section>
 
-          <section className="lg:col-span-2 lg:col-start-1 lg:row-start-2 self-start space-y-2 min-w-0">
+          <section className="lg:col-span-2 lg:col-start-1 lg:row-start-3 self-start space-y-2 min-w-0">
             <h2 className="text-xs uppercase tracking-wider text-zinc-400 px-1">
               Empresas {data ? `(${data.companies.length})` : ""}
             </h2>

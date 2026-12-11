@@ -1,8 +1,9 @@
 // Display-only product names for the Visão Geral (never changes stored data).
 // Examples:
-//   shortProductName("Gatilhos Sexuais", "full")                        -> "Gatilhos"
+//   shortProductName("Gatilhos Sexuais", "short")                       -> "Gatilhos"
 //   shortProductName("Sussurros Proibidos", "short")                    -> "Sussurros"
-//   shortProductName("Palavras de Tentação - Sedução Erótica", "full")  -> "Palavras"
+//   shortProductName("Palavras de Tentação - Sedução Erótica", "short") -> "Palavras"
+//   shortProductName("Gatilhos Sexuais", "full")                        -> "Gatilhos Sexuais"
 //   shortProductName("Reconquista Proibida", "short")                   -> "Reconquista"
 //   shortProductName("Sedução Sussurrada", "short")                     -> "Produto"
 //   shortProductName("Kit PEI em Trilha - Plano Educacional", "short")  -> "Kit PEI"
@@ -29,12 +30,13 @@ export function isSensitiveName(name: string) {
 export function shortProductName(name: string, mode: "short" | "full"): string {
   const trimmed = (name ?? "").trim();
   if (!trimmed) return "—";
+  // Full mode shows the real name; the discreet ("short") mode hides sensitive words.
+  if (mode === "full") return trimmed;
   if (isSensitiveName(trimmed)) {
     const first = stripPunct(trimmed.split(/\s+/)[0] ?? "");
     if (!first || FIRST_WORD_SENSITIVE.some((w) => norm(first).includes(w))) return "Produto";
     return clip(first);
   }
-  if (mode === "full") return trimmed;
   let s = trimmed.replace(/^(livro|kit|e-?book|curso|guia)\s*:\s*(?=\S)/iu, "");
   const cut = s.search(/ - | – |:|\||\(/u);
   if (cut > 0) s = s.slice(0, cut);

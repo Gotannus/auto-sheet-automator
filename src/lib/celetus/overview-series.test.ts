@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, test } from "bun:test";
-import { hourlyAverage, previousDays, saleContribution } from "./overview-series";
+import { hourlyAverage, previousDays, productRanking, saleContribution, spDayHour } from "./overview-series";
 
 describe("overview series", () => {
   test("previousDays", () => {
@@ -21,5 +21,24 @@ describe("overview series", () => {
     expect(avg).toHaveLength(24);
     expect(avg[10]).toEqual({ bucket: "10", revenue: 15, sales: 1 });
     expect(avg[11]!.revenue).toBe(0);
+  });
+  test("spDayHour uses São Paulo time", () => {
+    expect(spDayHour("2026-12-11T02:30:00Z")).toEqual({ day: "2026-12-10", hour: 23 });
+  });
+  test("productRanking sums per product and compares with the previous day", () => {
+    const rows = [
+      { user_id: "a", product_name: "Kit PEI", revenue: 20, sale: true },
+      { user_id: "a", product_name: "Kit PEI", revenue: 10, sale: false },
+      { user_id: "a", product_name: "Antes Só", revenue: 40, sale: true },
+    ];
+    const prev = [
+      { user_id: "a", product_name: "Kit PEI", revenue: 15, sale: true },
+      { user_id: "b", product_name: "Velho", revenue: 5, sale: true },
+    ];
+    const r = productRanking(rows, prev);
+    expect(r.map((x) => x.product_name)).toEqual(["Antes Só", "Kit PEI", "Velho"]);
+    expect(r[1]).toMatchObject({ revenue: 30, sales: 1, bumps: 1, prev_revenue: 15, prev_sales: 1 });
+    expect(r[0]).toMatchObject({ prev_revenue: 0, prev_sales: 0 });
+    expect(productRanking(rows, null)[0]).toMatchObject({ prev_revenue: null, prev_sales: null });
   });
 });

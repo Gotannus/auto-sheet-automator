@@ -4,10 +4,13 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   emptySeries,
   hourlyAverage,
+  productRanking,
+  spDayHour,
   previousDays,
   saleContribution,
   seriesKey,
   type CompareSeries,
+  type ProductRow,
   type SeriesPoint,
 } from "@/lib/celetus/overview-series";
 import { assertPinToken, unlockWithPin } from "@/lib/celetus/overview-pin.server";
@@ -26,6 +29,8 @@ const PAID = [
   "SubscriptionActive",
   "SubscriptionCompleted",
 ];
+
+export type ProductOverviewRow = ProductRow & { company_name: string };
 
 export type CompanyOverviewRow = {
   company_id: string;
@@ -61,7 +66,9 @@ export type AdminOverviewResult = {
   /** Revenue per hour (single day) or per day, same rules as the company totals. */
   series: SeriesPoint[];
   /** Single-day ranges only: hourly average of the 2 previous days, same rules. */
-  compare: CompareSeries | null;
+  compare: (CompareSeries & { yesterday: SeriesPoint[] }) | null;
+  /** Sales per product in the period, highest revenue first (same rules as the totals). */
+  products: ProductOverviewRow[];
 };
 
 function isIgnoredIndicationSale(sale: Record<string, unknown>) {
@@ -100,7 +107,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
     const byId = new Map(companyList.map((c) => [c.id, c]));
 
     if (companyIds.length === 0) {
-      return { from: data.from, to: data.to, companies: [], recent_sales: [], series: [...emptySeries(data.from, data.to).values()], compare: null };
+      return { from: data.from, to: data.to, companies: [], recent_sales: [], series: [...emptySeries(data.from, data.to).values()], compare: null, products: [] };
     }
 
     const fromIso = `${data.from}T00:00:00-03:00`;
@@ -128,6 +135,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
 
     type SaleRow = {
       user_id: string;
+      product_name: string | null;
       kind: string | null;
       recipient: string | null;
       commission_value: number | null;
@@ -143,7 +151,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
     };
 
     const salesSelect =
-      "user_id, kind, recipient, commission_value, quantity, sale_date, src, src_tag, utm_source, campaign_id, adset_id, ad_id, raw";
+      "user_id, product_name, kind, recipient, commission_value, quantity, sale_date, src, src_tag, utm_source, campaign_id, adset_id, ad_id, raw";
     const pageSize = 1000;
     const allSales: SaleRow[] = [];
     for (let offset = 0; ; offset += pageSize) {
@@ -162,10 +170,11 @@ export const getAdminOverview = createServerFn({ method: "POST" })
     }
 
     // 3b) Single day: the 2 previous days, for the hourly comparison in the chart.
-    let compare: CompareSeries | null = null;
+    let compare: AdminOverviewResult["compare"] = null;
+    let prevProductRows: Array<{ user_id: string; product_name: string | null; revenue: number; sale: boolean }> | null = null;
     if (data.from === data.to) {
       const days = previousDays(data.from, 2);
-      const rows: Array<{ sale_date: string; revenue: number; sale: boolean }> = [];
+      const rows: Array<{ sale_date: string; user_id: string; product_name: string | null; revenue: number; sale: boolean }> = [];
       for (let offset = 0; ; offset += pageSize) {
         const { data: page, error } = await supabase
           .from("celetus_sales")
@@ -180,11 +189,19 @@ export const getAdminOverview = createServerFn({ method: "POST" })
         for (const s of page as SaleRow[]) {
           if (isIgnoredIndicationSale(s as unknown as Record<string, unknown>)) continue;
           const c = saleContribution(s);
-          if (c) rows.push({ sale_date: s.sale_date, ...c });
+          if (c) rows.push({ sale_date: s.sale_date, user_id: s.user_id, product_name: s.product_name, ...c });
         }
         if (page.length < pageSize) break;
       }
-      compare = { days, avg: hourlyAverage(days, rows) };
+      const yesterday = days[days.length - 1]!;
+      compare = { days, avg: hourlyAverage(days, rows), yesterday: hourlyAverage([yesterday], rows) };
+      // Products yesterday, up to the current hour when the day being viewed is today.
+      const nowSp = spDayHour(new Date().toISOString());
+      const cutoff = data.from === nowSp.day ? nowSp.hour : 23;
+      prevProductRows = rows.filter((r) => {
+        const p = spDayHour(r.sale_date);
+        return p.day === yesterday && p.hour <= cutoff;
+      });
     }
 
     // 4) Manual invest per company in period.
@@ -296,10 +313,23 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       })
       .slice(0, 20);
 
+    // Per-product ranking (same rules as the totals; the loop above is untouched).
+    const productRows: Array<{ user_id: string; product_name: string | null; revenue: number; sale: boolean }> = [];
+    for (const s of allSales) {
+      if (isIgnoredIndicationSale(s as unknown as Record<string, unknown>)) continue;
+      const c = saleContribution(s);
+      if (c) productRows.push({ user_id: s.user_id, product_name: s.product_name, ...c });
+    }
+    const ranking = productRanking(productRows, prevProductRows);
+
     // Try to map product_name -> display_name (per company).
     const productNames = Array.from(
-      new Set(filteredRecent.map((r) => r.product_name).filter((n): n is string => !!n)),
-    );
+      new Set(
+        [...filteredRecent.map((r) => r.product_name), ...ranking.map((r) => r.product_name)].filter(
+          (n): n is string => !!n,
+        ),
+      ),
+    ).slice(0, 300);
     const displayByKey = new Map<string, string>();
     if (productNames.length > 0) {
       const { data: prods } = await supabase
@@ -344,6 +374,11 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       recent_sales: recentOut,
       series: [...series.values()],
       compare,
+      products: ranking.map((p) => ({
+        ...p,
+        product_name: displayByKey.get(`${p.user_id}::${p.product_name}`) || p.product_name,
+        company_name: byId.get(p.user_id)?.name ?? "—",
+      })),
     };
   });
 

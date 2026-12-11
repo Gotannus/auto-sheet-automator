@@ -85,3 +85,59 @@ export function previousDays(ymd: string, count: number) {
   }
   return out;
 }
+
+/** São Paulo day (YYYY-MM-DD) and hour (0-23) of an ISO timestamp. */
+export function spDayHour(iso: string) {
+  const p = spParts(iso);
+  return { day: p.day, hour: Number(p.hour) };
+}
+
+export type ProductRow = {
+  user_id: string;
+  product_name: string;
+  revenue: number;
+  sales: number;
+  bumps: number;
+  /** Same product on the previous day (up to the same hour when looking at today); null when not compared. */
+  prev_revenue: number | null;
+  prev_sales: number | null;
+};
+
+type ProductInput = { user_id: string; product_name: string | null; revenue: number; sale: boolean };
+
+/** Revenue and sales per product (per company), highest revenue first. */
+export function productRanking(rows: ProductInput[], prevRows: ProductInput[] | null): ProductRow[] {
+  const map = new Map<string, ProductRow>();
+  const get = (r: ProductInput) => {
+    const name = (r.product_name ?? "").trim() || "—";
+    const k = `${r.user_id}::${name}`;
+    let row = map.get(k);
+    if (!row) {
+      row = {
+        user_id: r.user_id,
+        product_name: name,
+        revenue: 0,
+        sales: 0,
+        bumps: 0,
+        prev_revenue: prevRows ? 0 : null,
+        prev_sales: prevRows ? 0 : null,
+      };
+      map.set(k, row);
+    }
+    return row;
+  };
+  for (const r of rows) {
+    const row = get(r);
+    row.revenue += r.revenue;
+    if (r.sale) row.sales += 1;
+    else row.bumps += 1;
+  }
+  for (const r of prevRows ?? []) {
+    const row = get(r);
+    row.prev_revenue = (row.prev_revenue ?? 0) + r.revenue;
+    if (r.sale) row.prev_sales = (row.prev_sales ?? 0) + 1;
+  }
+  return [...map.values()]
+    .filter((r) => r.revenue > 0 || r.sales > 0 || (r.prev_revenue ?? 0) > 0)
+    .sort((a, b) => b.revenue - a.revenue || (b.prev_revenue ?? 0) - (a.prev_revenue ?? 0));
+}
