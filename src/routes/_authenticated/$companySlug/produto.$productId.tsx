@@ -28,6 +28,7 @@ import { getDashboard, upsertDailyInput, type DayRow } from "@/lib/celetus/dashb
 import { listProducts, setProductActive } from "@/lib/celetus/products.functions";
 import { computeProjection, roiOf } from "@/lib/celetus/projection";
 import { isValidSlug } from "@/lib/celetus/workspaces";
+import { ProductSummary } from "@/components/product/ProductSummary";
 
 export const Route = createFileRoute("/_authenticated/$companySlug/produto/$productId")({
   head: () => ({ meta: [{ title: "Produto — Painel Celetus" }] }),
@@ -59,6 +60,9 @@ function todayYM(): YM {
 function shiftMonth({ year, month }: YM, delta: number): YM {
   const idx = year * 12 + (month - 1) + delta;
   return { year: Math.floor(idx / 12), month: (idx % 12) + 1 };
+}
+function currentDom(): number {
+  return Number(todayISO().split("-")[2]);
 }
 function todayISO(): string {
   return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -175,6 +179,7 @@ function ProductPage() {
       ) : (
         <>
           <KpiRow projection={projection} />
+          <ProductSummary projection={projection} />
           <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
             <DailyChart projection={projection} days={q.data.days} />
             <ProjectionCard projection={projection} />
@@ -332,6 +337,7 @@ function DailyChart({
   days: DayRow[];
 }) {
   const p = projection;
+  const [mode, setMode] = useState<"cum" | "day">("cum");
   const chart = useMemo(() => {
     const monthDays = days
       .filter((d) => {
@@ -364,8 +370,25 @@ function DailyChart({
     const allVals = [0, ...realized.map((r) => r.cum), ...projected.map((r) => r.cum)];
     const maxV = Math.max(...allVals, 1);
     const minV = Math.min(...allVals, 0);
-    return { realized, projected, maxV, minV };
-  }, [days, p.year, p.month, p.daysElapsed, p.daysRemaining, p.projectedPace.profit, p.monthClosed]);
+    // Daily profit (one bar per day of the month so far).
+    const firstDom = p.daysElapsed > 0 ? Math.max(1, (p.isCurrentMonth ? currentDom() : p.daysInMonth) - p.daysElapsed + 1) : 1;
+    const lastDom = p.isCurrentMonth ? currentDom() : p.daysInMonth;
+    const daily: { dom: number; v: number }[] = [];
+    for (let i = 1; i <= lastDom && p.daysElapsed > 0; i++) daily.push({ dom: i, v: byDom.get(i) ?? 0 });
+    const dayAvg = p.runningAverage.profit;
+    const dVals = [0, dayAvg, ...daily.map((d) => d.v)];
+    return {
+      realized,
+      projected,
+      maxV,
+      minV,
+      daily,
+      firstDom,
+      dayAvg,
+      dMax: Math.max(...dVals, 1),
+      dMin: Math.min(...dVals, 0),
+    };
+  }, [days, p.year, p.month, p.daysElapsed, p.daysRemaining, p.projectedPace.profit, p.monthClosed, p.isCurrentMonth, p.runningAverage.profit]);
 
   const W = 820;
   const H = 260;
@@ -376,8 +399,11 @@ function DailyChart({
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
   const xFor = (dom: number) => padL + ((dom - 1) / (p.daysInMonth - 1 || 1)) * innerW;
-  const range = chart.maxV - chart.minV || 1;
-  const yFor = (v: number) => padT + innerH - ((v - chart.minV) / range) * innerH;
+  const lo = mode === "cum" ? chart.minV : chart.dMin;
+  const hi = mode === "cum" ? chart.maxV : chart.dMax;
+  const range = hi - lo || 1;
+  const yFor = (v: number) => padT + innerH - ((v - lo) / range) * innerH;
+  const barW = Math.max(4, Math.min(18, (innerW / p.daysInMonth) * 0.6));
 
   const realizedPath = chart.realized.length
     ? "M " + chart.realized.map((r) => `${xFor(r.dom).toFixed(1)},${yFor(r.cum).toFixed(1)}`).join(" L ")
@@ -392,16 +418,34 @@ function DailyChart({
     : "";
   const ticks = 4;
   const tickVals: number[] = [];
-  for (let i = 0; i <= ticks; i++) tickVals.push(chart.minV + (range * i) / ticks);
+  for (let i = 0; i <= ticks; i++) tickVals.push(lo + (range * i) / ticks);
 
   return (
     <Card>
       <CardContent className="p-5">
-        <div className="mb-3">
-          <h3 className="text-lg font-semibold tracking-tight">Curva diária de lucro</h3>
-          <p className="text-xs text-muted-foreground mt-1">
-            Lucro acumulado do produto · linha pontilhada é a projeção até o fim do mês.
-          </p>
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-lg font-semibold tracking-tight">
+              {mode === "cum" ? "Curva diária de lucro" : "Lucro de cada dia"}
+            </h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              {mode === "cum"
+                ? "Lucro acumulado do produto · linha pontilhada é a projeção até o fim do mês."
+                : `Barra = lucro do dia · linha = média de ${fmtBRL(chart.dayAvg)}/dia.`}
+            </p>
+          </div>
+          <div className="flex shrink-0 rounded-lg border p-0.5 text-xs">
+            {(["cum", "day"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={`whitespace-nowrap rounded-md px-2.5 py-1 font-medium transition ${mode === m ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                {m === "cum" ? "Acumulado" : "Por dia"}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="rounded-2xl border bg-muted/20 p-3">
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img">
@@ -433,7 +477,7 @@ function DailyChart({
                 </text>
               </g>
             ))}
-            {chart.minV < 0 && chart.maxV > 0 && (
+            {lo < 0 && hi > 0 && (
               <line
                 x1={padL}
                 x2={W - padR}
@@ -457,8 +501,49 @@ function DailyChart({
                   {String(d).padStart(2, "0")}
                 </text>
               ))}
-            {areaPath && <path d={areaPath} fill="url(#fillProfitProd)" />}
-            {realizedPath && (
+            {mode === "day" &&
+              chart.daily.map((d) => {
+                const y0 = yFor(0);
+                const y1 = yFor(d.v);
+                const inactive = d.dom < chart.firstDom;
+                return (
+                  <rect
+                    key={d.dom}
+                    x={xFor(d.dom) - barW / 2}
+                    y={Math.min(y0, y1)}
+                    width={barW}
+                    height={Math.max(1.5, Math.abs(y1 - y0))}
+                    rx={2}
+                    className={inactive ? "fill-muted-foreground/30" : d.v >= 0 ? "fill-emerald-500" : "fill-rose-500"}
+                  >
+                    <title>{`Dia ${String(d.dom).padStart(2, "0")}: ${fmtBRL(d.v)}`}</title>
+                  </rect>
+                );
+              })}
+            {mode === "day" && chart.daily.length > 0 && (
+              <g>
+                <line
+                  x1={padL}
+                  x2={W - padR}
+                  y1={yFor(chart.dayAvg)}
+                  y2={yFor(chart.dayAvg)}
+                  stroke="currentColor"
+                  className="text-sky-400"
+                  strokeWidth={2}
+                  strokeDasharray="6 5"
+                />
+                <text
+                  x={W - padR}
+                  y={yFor(chart.dayAvg) - 6}
+                  textAnchor="end"
+                  className="fill-sky-500 text-[11px] font-bold"
+                >
+                  média {fmtBRL(chart.dayAvg)}/dia
+                </text>
+              </g>
+            )}
+            {mode === "cum" && areaPath && <path d={areaPath} fill="url(#fillProfitProd)" />}
+            {mode === "cum" && realizedPath && (
               <path
                 d={realizedPath}
                 fill="none"
@@ -469,7 +554,7 @@ function DailyChart({
                 strokeLinejoin="round"
               />
             )}
-            {projectedPath && (
+            {mode === "cum" && projectedPath && (
               <path
                 d={projectedPath}
                 fill="none"
@@ -481,7 +566,7 @@ function DailyChart({
                 strokeDasharray="6 6"
               />
             )}
-            {chart.realized.length > 0 && (
+            {mode === "cum" && chart.realized.length > 0 && (
               <circle
                 cx={xFor(chart.realized[chart.realized.length - 1].dom)}
                 cy={yFor(chart.realized[chart.realized.length - 1].cum)}
