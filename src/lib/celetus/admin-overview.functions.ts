@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { emptySeries, seriesKey, type SeriesPoint } from "@/lib/celetus/overview-series";
 import { hasIndicationMarker, isIndicationText } from "@/lib/celetus/normalize";
 
 const PAID = [
@@ -48,6 +49,8 @@ export type AdminOverviewResult = {
   to: string;
   companies: CompanyOverviewRow[];
   recent_sales: RecentSaleRow[];
+  /** Revenue per hour (single day) or per day, same rules as the company totals. */
+  series: SeriesPoint[];
 };
 
 function isIgnoredIndicationSale(sale: Record<string, unknown>) {
@@ -84,7 +87,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
     const byId = new Map(companyList.map((c) => [c.id, c]));
 
     if (companyIds.length === 0) {
-      return { from: data.from, to: data.to, companies: [], recent_sales: [] };
+      return { from: data.from, to: data.to, companies: [], recent_sales: [], series: [...emptySeries(data.from, data.to).values()] };
     }
 
     const fromIso = `${data.from}T00:00:00-03:00`;
@@ -172,6 +175,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       return a;
     };
 
+    const series = emptySeries(data.from, data.to);
     for (const s of allSales) {
       if (isIgnoredIndicationSale(s as unknown as Record<string, unknown>)) continue;
       const rec = String(s.recipient ?? "").toLowerCase();
@@ -185,10 +189,17 @@ export const getAdminOverview = createServerFn({ method: "POST" })
           a.sales += 1;
           a.principal += 1;
           a.revenue += commission;
+          const pt = series.get(seriesKey(s.sale_date, data.from, data.to));
+          if (pt) {
+            pt.sales += 1;
+            pt.revenue += commission;
+          }
         }
       } else if (kind === "orderbump" || kind === "order_bump" || kind === "bump") {
         a.obQty += 1;
         a.revenue += commission;
+        const pt = series.get(seriesKey(s.sale_date, data.from, data.to));
+        if (pt) pt.revenue += commission;
       }
     }
 
@@ -292,6 +303,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       to: data.to,
       companies: out,
       recent_sales: recentOut,
+      series: [...series.values()],
     };
   });
 

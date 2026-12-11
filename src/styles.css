@@ -202,3 +202,25 @@
     color: var(--color-foreground);
   }
 }
+
+/* Visão Geral: a new sale slides in with a short green flash. */
+@keyframes live-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+    background-color: rgb(52 211 153 / 0.25);
+  }
+  60% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@utility animate-live-in {
+  animation: live-in 1.6s ease-out;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
