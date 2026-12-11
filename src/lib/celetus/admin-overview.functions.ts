@@ -1,7 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { emptySeries, seriesKey, type SeriesPoint } from "@/lib/celetus/overview-series";
+import {
+  emptySeries,
+  hourlyAverage,
+  previousDays,
+  saleContribution,
+  seriesKey,
+  type CompareSeries,
+  type SeriesPoint,
+} from "@/lib/celetus/overview-series";
+import { assertPinToken, unlockWithPin } from "@/lib/celetus/overview-pin.server";
 import { hasIndicationMarker, isIndicationText } from "@/lib/celetus/normalize";
 
 const PAID = [
@@ -51,6 +60,8 @@ export type AdminOverviewResult = {
   recent_sales: RecentSaleRow[];
   /** Revenue per hour (single day) or per day, same rules as the company totals. */
   series: SeriesPoint[];
+  /** Single-day ranges only: hourly average of the 2 previous days, same rules. */
+  compare: CompareSeries | null;
 };
 
 function isIgnoredIndicationSale(sale: Record<string, unknown>) {
@@ -69,10 +80,12 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       .object({
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        token: z.string().max(512),
       })
       .parse(input),
   )
   .handler(async ({ data, context }): Promise<AdminOverviewResult> => {
+    await assertPinToken("visao-geral", data.token);
     const { supabase } = context;
 
     // 1) All companies the user can see (RLS).
@@ -87,7 +100,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
     const byId = new Map(companyList.map((c) => [c.id, c]));
 
     if (companyIds.length === 0) {
-      return { from: data.from, to: data.to, companies: [], recent_sales: [], series: [...emptySeries(data.from, data.to).values()] };
+      return { from: data.from, to: data.to, companies: [], recent_sales: [], series: [...emptySeries(data.from, data.to).values()], compare: null };
     }
 
     const fromIso = `${data.from}T00:00:00-03:00`;
@@ -146,6 +159,32 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       if (!page || page.length === 0) break;
       allSales.push(...(page as SaleRow[]));
       if (page.length < pageSize) break;
+    }
+
+    // 3b) Single day: the 2 previous days, for the hourly comparison in the chart.
+    let compare: CompareSeries | null = null;
+    if (data.from === data.to) {
+      const days = previousDays(data.from, 2);
+      const rows: Array<{ sale_date: string; revenue: number; sale: boolean }> = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data: page, error } = await supabase
+          .from("celetus_sales")
+          .select(salesSelect)
+          .in("user_id", companyIds)
+          .gte("sale_date", `${days[0]}T00:00:00-03:00`)
+          .lte("sale_date", `${days[days.length - 1]}T23:59:59-03:00`)
+          .in("status", PAID)
+          .range(offset, offset + pageSize - 1);
+        if (error) throw new Error(error.message);
+        if (!page || page.length === 0) break;
+        for (const s of page as SaleRow[]) {
+          if (isIgnoredIndicationSale(s as unknown as Record<string, unknown>)) continue;
+          const c = saleContribution(s);
+          if (c) rows.push({ sale_date: s.sale_date, ...c });
+        }
+        if (page.length < pageSize) break;
+      }
+      compare = { days, avg: hourlyAverage(days, rows) };
     }
 
     // 4) Manual invest per company in period.
@@ -304,6 +343,7 @@ export const getAdminOverview = createServerFn({ method: "POST" })
       companies: out,
       recent_sales: recentOut,
       series: [...series.values()],
+      compare,
     };
   });
 
@@ -316,7 +356,9 @@ export type OverviewCompanySetting = {
 
 export const listOverviewCompanySettings = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<OverviewCompanySetting[]> => {
+  .inputValidator((input: unknown) => z.object({ token: z.string().max(512) }).parse(input))
+  .handler(async ({ data: input, context }): Promise<OverviewCompanySetting[]> => {
+    await assertPinToken("visao-geral", input.token);
     const { data, error } = await context.supabase
       .from("companies")
       .select("id, slug, name, show_in_overview")
@@ -339,9 +381,12 @@ export const listOverviewCompanySettings = createServerFn({ method: "POST" })
 export const setCompanyOverviewVisibility = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
-    z.object({ companyId: z.string().uuid(), show: z.boolean() }).parse(input),
+    z
+      .object({ companyId: z.string().uuid(), show: z.boolean(), token: z.string().max(512) })
+      .parse(input),
   )
   .handler(async ({ data, context }) => {
+    await assertPinToken("visao-geral", data.token);
     const { error } = await context.supabase
       .from("companies")
       .update({ show_in_overview: data.show } as never)
@@ -349,3 +394,10 @@ export const setCompanyOverviewVisibility = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/** Checks a page PIN on the server and returns a short session token. */
+export const unlockPage = createServerFn({ method: "POST" })
+  .inputValidator((input: unknown) =>
+    z.object({ scope: z.enum(["visao-geral", "tannus"]), pin: z.string().min(1).max(128) }).parse(input),
+  )
+  .handler(async ({ data }) => unlockWithPin(data.scope, data.pin));

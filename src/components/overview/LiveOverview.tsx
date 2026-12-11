@@ -1,6 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  ComposedChart,
+  CartesianGrid,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ArrowUpRight, RefreshCw } from "lucide-react";
 import type { AdminOverviewResult } from "@/lib/celetus/admin-overview.functions";
 import { companyPath } from "@/lib/celetus/workspaces";
@@ -150,15 +159,42 @@ export function LiveOverview(p: LiveOverviewProps) {
   const singleDay = !!data && data.from === data.to;
   const [chartMode, setChartMode] = useState<"cumulative" | "bucket">("cumulative");
 
+  // Last hour to compare: the current São Paulo hour when looking at today, else the whole day.
+  const spHourNow =
+    Number(new Date(now).toLocaleString("en-US", { hour: "2-digit", hour12: false, timeZone: "America/Sao_Paulo" })) %
+    24;
+  const isToday = !!data && data.from === spDay(new Date(now));
+  const lastHour = isToday ? spHourNow : 23;
+
   const chartData = useMemo(() => {
     const s = data?.series ?? [];
+    const avg = data?.compare?.avg ?? [];
     let acc = 0;
-    return s.map((pt) => {
+    let accAvg = 0;
+    return s.map((pt, i) => {
       acc += pt.revenue;
+      accAvg += avg[i]?.revenue ?? 0;
       const label = singleDay ? `${pt.bucket}h` : `${pt.bucket.slice(8, 10)}/${pt.bucket.slice(5, 7)}`;
-      return { label, value: chartMode === "cumulative" ? acc : pt.revenue, sales: pt.sales };
+      const cum = chartMode === "cumulative";
+      return {
+        label,
+        // Today's line stops at the current hour; the average runs the whole day.
+        value: singleDay && i > lastHour ? null : cum ? acc : pt.revenue,
+        avg: avg.length ? (cum ? accAvg : (avg[i]?.revenue ?? 0)) : null,
+        sales: pt.sales,
+      };
     });
-  }, [data, chartMode, singleDay]);
+  }, [data, chartMode, singleDay, lastHour]);
+
+  // Today so far vs. the 2-day average up to the same hour.
+  const pace = useMemo(() => {
+    const avg = data?.compare?.avg;
+    if (!singleDay || !avg?.length || !data) return null;
+    const upTo = (arr: { revenue: number }[]) => arr.slice(0, lastHour + 1).reduce((t, p) => t + p.revenue, 0);
+    const mine = upTo(data.series);
+    const base = upTo(avg);
+    return { mine, base, diff: base > 0 ? mine / base - 1 : null };
+  }, [data, singleDay, lastHour]);
 
   // Track sales already seen so only new ones animate (never on first load).
   const known = useRef<Set<string> | null>(null);
@@ -315,16 +351,42 @@ export function LiveOverview(p: LiveOverviewProps) {
         <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-4">
           <section className="lg:col-span-2 lg:col-start-1 lg:row-start-1 min-w-0 rounded-2xl border border-white/5 bg-zinc-900/60 p-4">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-sm font-medium text-zinc-200">
-                {singleDay ? "Gráfico do dia" : "Gráfico do período"}
-              </h2>
-              <div className="flex rounded-lg border border-white/10 p-0.5 text-[11px]">
+              <div className="min-w-0">
+                <h2 className="text-sm font-medium text-zinc-200">
+                  {singleDay ? "Gráfico do dia" : "Gráfico do período"}
+                </h2>
+                {pace && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-400 tabular-nums">
+                    {pace.diff == null ? (
+                      <span>Sem vendas nos 2 dias anteriores até aqui</span>
+                    ) : (
+                      <span
+                        className={`rounded-full px-1.5 py-px font-medium ${
+                          Math.abs(pace.diff) < 0.1
+                            ? "bg-zinc-700/50 text-zinc-200"
+                            : pace.diff > 0
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-rose-500/15 text-rose-300"
+                        }`}
+                      >
+                        {Math.abs(pace.diff) < 0.1
+                          ? "Na média"
+                          : `${pace.diff > 0 ? "+" : "−"}${Math.abs(pace.diff * 100).toFixed(0)}% ${pace.diff > 0 ? "acima" : "abaixo"} da média`}
+                      </span>
+                    )}
+                    <span>
+                      {isToday ? `até ${String(lastHour).padStart(2, "0")}h` : "no dia"} · média {brl(pace.base)}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="flex shrink-0 rounded-lg border border-white/10 p-0.5 text-[11px]">
                 {(["cumulative", "bucket"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setChartMode(m)}
-                    className={`rounded-md px-2 py-1 transition ${chartMode === m ? "bg-emerald-500/15 text-emerald-300" : "text-zinc-400 hover:text-zinc-200"}`}
+                    className={`whitespace-nowrap rounded-md px-2 py-1 transition ${chartMode === m ? "bg-emerald-500/15 text-emerald-300" : "text-zinc-400 hover:text-zinc-200"}`}
                   >
                     {m === "cumulative" ? "Acumulado" : singleDay ? "Por hora" : "Por dia"}
                   </button>
@@ -336,7 +398,7 @@ export function LiveOverview(p: LiveOverviewProps) {
                 <div className="h-full rounded-xl bg-white/5 animate-pulse" />
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
+                  <ComposedChart data={chartData} margin={{ top: 4, right: 4, left: -8, bottom: 0 }}>
                     <defs>
                       <linearGradient id="lo-rev" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#34d399" stopOpacity={0.45} />
@@ -366,7 +428,7 @@ export function LiveOverview(p: LiveOverviewProps) {
                         fontSize: 12,
                       }}
                       labelStyle={{ color: "#a1a1aa" }}
-                      formatter={(v: number) => [brl(v), "Faturamento"]}
+                      formatter={(v: number, name: string) => [brl(v), name === "avg" ? "Média 2 dias" : "Hoje"]}
                     />
                     <Area
                       type="monotone"
@@ -376,10 +438,31 @@ export function LiveOverview(p: LiveOverviewProps) {
                       fill="url(#lo-rev)"
                       isAnimationActive={!reduced}
                     />
-                  </AreaChart>
+                    {data?.compare && (
+                      <Line
+                        type="monotone"
+                        dataKey="avg"
+                        stroke="#a1a1aa"
+                        strokeWidth={1.5}
+                        strokeDasharray="4 4"
+                        dot={false}
+                        isAnimationActive={!reduced}
+                      />
+                    )}
+                  </ComposedChart>
                 </ResponsiveContainer>
               )}
             </div>
+            {data?.compare && (
+              <div className="mt-2 flex items-center gap-4 text-[11px] text-zinc-400">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-4 rounded bg-emerald-400" /> {isToday ? "Hoje" : "Dia"}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-4 border-t border-dashed border-zinc-400" /> Média dos 2 dias anteriores
+                </span>
+              </div>
+            )}
           </section>
 
           <section className="lg:col-start-3 lg:row-start-1 lg:row-span-2 space-y-2 min-w-0">

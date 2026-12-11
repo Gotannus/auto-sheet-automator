@@ -31,3 +31,57 @@ export function seriesKey(saleDate: string, from: string, to: string) {
   const p = spParts(saleDate);
   return from === to ? p.hour : p.day;
 }
+
+export type CompareSeries = { days: string[]; avg: SeriesPoint[] };
+
+/**
+ * Revenue a sale adds under the same rules as the Visão Geral company totals
+ * (producer rows only; a main sale with quantity 1 counts as a sale; a bump adds revenue).
+ * Indication sales must be filtered out by the caller.
+ */
+export function saleContribution(s: {
+  recipient: string | null;
+  kind: string | null;
+  commission_value: number | null;
+  quantity: number | null;
+}): { revenue: number; sale: boolean } | null {
+  const rec = String(s.recipient ?? "").toLowerCase();
+  if (rec !== "produtor" && rec !== "producer") return null;
+  const kind = String(s.kind ?? "").toLowerCase();
+  const commission = Number(s.commission_value ?? 0);
+  if (kind === "principal" || kind === "main") {
+    return Number(s.quantity ?? 1) === 1 ? { revenue: commission, sale: true } : null;
+  }
+  if (kind === "orderbump" || kind === "order_bump" || kind === "bump") {
+    return { revenue: commission, sale: false };
+  }
+  return null;
+}
+
+/** Average per hour (São Paulo) across the given days. */
+export function hourlyAverage(
+  days: string[],
+  rows: Array<{ sale_date: string; revenue: number; sale: boolean }>,
+): SeriesPoint[] {
+  const out = [...emptySeries("x", "x").values()];
+  const wanted = new Set(days);
+  for (const r of rows) {
+    const p = spParts(r.sale_date);
+    if (!wanted.has(p.day)) continue;
+    const pt = out[Number(p.hour)]!;
+    pt.revenue += r.revenue;
+    if (r.sale) pt.sales += 1;
+  }
+  const n = Math.max(1, days.length);
+  return out.map((pt) => ({ bucket: pt.bucket, revenue: pt.revenue / n, sales: pt.sales / n }));
+}
+
+export function previousDays(ymd: string, count: number) {
+  const out: string[] = [];
+  for (let i = count; i >= 1; i--) {
+    const d = new Date(`${ymd}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - i);
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}

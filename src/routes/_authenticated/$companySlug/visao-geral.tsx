@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   getAdminOverview,
   listOverviewCompanySettings,
@@ -8,7 +8,7 @@ import {
 } from "@/lib/celetus/admin-overview.functions";
 import { LiveOverview, type OverviewPreset } from "@/components/overview/LiveOverview";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PinProtected, isPinRequiredError } from "@/components/PinGate";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { SlidersHorizontal } from "lucide-react";
@@ -23,9 +23,6 @@ export const Route = createFileRoute("/_authenticated/$companySlug/visao-geral")
   component: VisaoGeralPage,
   errorComponent: ({ error }) => <div className="p-6">Erro: {(error as Error).message}</div>,
 });
-
-const PASS = "4188";
-const SS_KEY = "gotannus_admin_unlocked";
 
 type Preset = OverviewPreset;
 
@@ -87,64 +84,29 @@ function rangeForPreset(preset: Preset, custom?: { from: string; to: string }) {
 
 
 function VisaoGeralPage() {
-  const [unlocked, setUnlocked] = useState(
-    () => typeof window !== "undefined" && sessionStorage.getItem(SS_KEY) === "1",
-  );
-  if (!unlocked) return <PasswordGate onUnlock={() => setUnlocked(true)} />;
-  return <OverviewInner />;
-}
-
-function PasswordGate({ onUnlock }: { onUnlock: () => void }) {
-  const [pw, setPw] = useState("");
-  const [err, setErr] = useState(false);
   return (
-    <div className="min-h-[60vh] flex items-center justify-center p-6">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (pw === PASS) {
-            sessionStorage.setItem(SS_KEY, "1");
-            onUnlock();
-          } else {
-            setErr(true);
-          }
-        }}
-        className="w-full max-w-sm space-y-4 rounded-lg border bg-card p-6 shadow-sm"
-      >
-        <div className="space-y-1">
-          <h1 className="text-lg font-semibold">Acesso restrito</h1>
-          <p className="text-sm text-muted-foreground">Senha de 4 dígitos para a visão geral.</p>
-        </div>
-        <Input
-          type="password"
-          inputMode="numeric"
-          maxLength={4}
-          autoFocus
-          value={pw}
-          onChange={(e) => {
-            setPw(e.target.value);
-            if (err) setErr(false);
-          }}
-          placeholder="••••"
-        />
-        {err && <p className="text-sm text-destructive">Senha incorreta.</p>}
-        <Button type="submit" className="w-full">
-          Entrar
-        </Button>
-      </form>
-    </div>
+    <PinProtected scope="visao-geral" description="Informe a senha da visão geral.">
+      {(token, lock) => <OverviewInner token={token} onPinRequired={lock} />}
+    </PinProtected>
   );
 }
 
-function CompanyVisibilityMenu() {
+function CompanyVisibilityMenu({ token, onPinRequired }: { token: string; onPinRequired: () => void }) {
   const qc = useQueryClient();
   const q = useQuery({
-    queryKey: ["overview-company-settings"],
-    queryFn: () => listOverviewCompanySettings(),
+    queryKey: ["overview-company-settings", token],
+    queryFn: () => listOverviewCompanySettings({ data: { token } }),
+    retry: (n, err) => !isPinRequiredError(err) && n < 2,
   });
+  useEffect(() => {
+    if (isPinRequiredError(q.error)) onPinRequired();
+  }, [q.error, onPinRequired]);
   const mut = useMutation({
     mutationFn: (v: { companyId: string; show: boolean }) =>
-      setCompanyOverviewVisibility({ data: v }),
+      setCompanyOverviewVisibility({ data: { ...v, token } }),
+    onError: (err) => {
+      if (isPinRequiredError(err)) onPinRequired();
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["overview-company-settings"] });
       qc.invalidateQueries({ queryKey: ["admin-overview"] });
@@ -198,7 +160,7 @@ function CompanyVisibilityMenu() {
   );
 }
 
-function OverviewInner() {
+function OverviewInner({ token, onPinRequired }: { token: string; onPinRequired: () => void }) {
   const [preset, setPreset] = useState<Preset>("today");
   const todayYmd = useMemo(() => toYMD(brtNow()), []);
   const [customFrom, setCustomFrom] = useState(firstDayOfMonth(todayYmd));
@@ -210,11 +172,16 @@ function OverviewInner() {
   );
 
   const query = useQuery({
-    queryKey: ["admin-overview", r.from, r.to],
-    queryFn: () => getAdminOverview({ data: { from: r.from, to: r.to } }),
+    queryKey: ["admin-overview", r.from, r.to, token],
+    queryFn: () => getAdminOverview({ data: { from: r.from, to: r.to, token } }),
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
+    retry: (n, err) => !isPinRequiredError(err) && n < 2,
   });
+  // Server says the session is gone (expired, PIN changed): ask for the PIN again.
+  useEffect(() => {
+    if (isPinRequiredError(query.error)) onPinRequired();
+  }, [query.error, onPinRequired]);
 
   const data = query.data;
 
@@ -251,7 +218,7 @@ function OverviewInner() {
       salesFilter={salesFilter}
       onSalesFilterChange={setSalesFilter}
       onRefresh={() => query.refetch()}
-      visibilityMenu={<CompanyVisibilityMenu />}
+      visibilityMenu={<CompanyVisibilityMenu token={token} onPinRequired={onPinRequired} />}
     />
   );
 }

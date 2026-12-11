@@ -69,10 +69,13 @@ export const createCompany = createServerFn({ method: "POST" })
     z
       .object({
         name: z.string().trim().min(1).max(80),
+        token: z.string().max(512),
       })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
+    const { assertPinToken } = await import("@/lib/celetus/overview-pin.server");
+    await assertPinToken("tannus", data.token);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const ownerId = context.userId!;
     const baseSlug = slugifyName(data.name);
